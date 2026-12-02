@@ -1,0 +1,76 @@
+import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { AppProvider } from './app/AppProvider'
+import { useApp, usePendingCount } from './app/context'
+import { GrowthPage } from './pages/GrowthPage'
+import { LogPage } from './pages/LogPage'
+import { RankingPage } from './pages/RankingPage'
+import { SettingsPage } from './pages/SettingsPage'
+
+const TABS = [
+  { to: '/', label: '記録', icon: 'M4 12h16M7 8v8M17 8v8M2.5 10v4M21.5 10v4' },
+  { to: '/growth', label: '成長', icon: 'M3 17l5-5 4 3 8-9M15 6h5v5' },
+  { to: '/ranking', label: 'ランキング', icon: 'M4 20V11h5v9M9.5 20V5h5v15M15 20v-6h5v6' },
+  { to: '/settings', label: '設定', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' },
+]
+
+function TabBar() {
+  const { mode } = useApp()
+  const pending = usePendingCount()
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+      <div className="mx-auto flex max-w-md">
+        {TABS.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            end
+            className={({ isActive }) =>
+              `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${
+                isActive ? 'font-bold text-accent' : 'text-muted'
+              }`
+            }
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-6 w-6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d={tab.icon} />
+            </svg>
+            {tab.label}
+            {tab.to === '/settings' && mode === 'cloud' && pending > 0 && (
+              <span
+                className="absolute right-[calc(50%-1.25rem)] top-1.5 h-2 w-2 rounded-full bg-danger"
+                aria-label={`未送信の記録 ${pending} 件`}
+              />
+            )}
+          </NavLink>
+        ))}
+      </div>
+    </nav>
+  )
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <BrowserRouter>
+        <main className="mx-auto max-w-md px-3 pb-28 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <Routes>
+            <Route path="/" element={<LogPage />} />
+            <Route path="/growth" element={<GrowthPage />} />
+            <Route path="/ranking" element={<RankingPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+        <TabBar />
+      </BrowserRouter>
+    </AppProvider>
+  )
+}

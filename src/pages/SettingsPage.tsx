@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import { useApp, usePendingCount, useProfile, useSyncState } from '../app/context'
+import { Button, Card, PageTitle } from '../components/ui'
+import { saveProfile } from '../db'
+import { supabase } from '../lib/supabase'
+
+const GOALS = [1, 2, 3, 4, 5, 6, 7]
+
+export function SettingsPage() {
+  const { db, userId, mode, sync } = useApp()
+  const profile = useProfile()
+  const syncState = useSyncState()
+  const pending = usePendingCount()
+  /** 表示名の編集中の文字列。null なら保存済みの名前を出す */
+  const [draftName, setDraftName] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
+
+  /** プロフィールはサーバーを先に書き換え、成功したら端末の控えも更新する */
+  const update = async (patch: { displayName?: string; weeklyGoal?: number }) => {
+    setError(null)
+    const next = { ...profile, ...patch }
+    if (supabase) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ display_name: next.displayName, weekly_goal: next.weeklyGoal })
+        .eq('id', userId)
+      if (error) {
+        setError(`保存できませんでした（オンラインのときに試してください）: ${error.message}`)
+        return
+      }
+    }
+    await saveProfile(db, next)
+    if (patch.displayName !== undefined) setDraftName(null)
+  }
+
+  const name = draftName ?? profile.displayName
+  const trimmed = name.trim()
+
+  return (
+    <div className="flex flex-col gap-3">
+      <PageTitle>設定</PageTitle>
+
+      {mode === 'cloud' && (
+        <Card>
+          <h2 className="font-bold">表示名</h2>
+          <p className="pb-2 text-xs text-muted">ランキングで友人に見える名前です。</p>
+          <div className="flex gap-2">
+            <input
+              aria-label="表示名"
+              maxLength={30}
+              className="min-h-12 min-w-0 flex-1 rounded-xl bg-surface-2 px-4 outline-none"
+              value={name}
+              onChange={(e) => setDraftName(e.target.value)}
+            />
+            <Button
+              variant="primary"
+              disabled={trimmed === '' || trimmed === profile.displayName}
+              onClick={() => update({ displayName: trimmed })}
+            >
+              保存
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <h2 className="font-bold">週の目標回数</h2>
+        <p className="pb-2 text-xs text-muted">
+          この回数を達成した週が続くと「継続」が伸びます。無理なく続けられる回数にしてください。
+        </p>
+        <div role="group" aria-label="週の目標回数" className="flex gap-1.5">
+          {GOALS.map((g) => (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={g === profile.weeklyGoal}
+              className={`tabular min-h-12 flex-1 rounded-xl ${
+                g === profile.weeklyGoal ? 'bg-button font-bold text-button-text' : 'bg-surface-2'
+              }`}
+              onClick={() => update({ weeklyGoal: g })}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {error && <p className="px-1 text-danger">{error}</p>}
+
+      {mode === 'cloud' ? (
+        <Card>
+          <h2 className="font-bold">同期</h2>
+          <p className="py-2 text-sm text-muted">
+            {syncState.status === 'syncing' && '同期中…'}
+            {syncState.status === 'idle' &&
+              (syncState.lastSyncedAt
+                ? `最後の同期: ${new Date(syncState.lastSyncedAt).toLocaleTimeString('ja-JP')}`
+                : 'まだ同期していません')}
+            {syncState.status === 'offline' && 'ログインを確認できていません。オンラインで開き直してください。'}
+            {syncState.status === 'error' && (
+              <span className="text-danger">同期に失敗しました: {syncState.error}</span>
+            )}
+            <br />
+            未送信の記録: <span className="tabular text-text">{pending}</span> 件
+          </p>
+          <Button className="w-full" disabled={syncState.status === 'syncing'} onClick={() => sync.request()}>
+            今すぐ同期
+          </Button>
+        </Card>
+      ) : (
+        <Card>
+          <h2 className="font-bold">ローカルモード</h2>
+          <p className="pt-2 text-sm text-muted">
+            Supabase が未設定のため、記録はこの端末の中だけに保存されています。README
+            の手順で接続先を設定すると、ログインと同期、ランキングが使えるようになります。
+          </p>
+        </Card>
+      )}
+
+      {mode === 'cloud' && (
+        <Card>
+          {confirmSignOut && pending > 0 && (
+            <p className="pb-2 text-sm text-danger">
+              未送信の記録が {pending} 件あります。この端末には残りますが、再ログインして同期するまでサーバーには反映されません。
+            </p>
+          )}
+          <Button
+            variant="danger"
+            className="w-full"
+            onClick={() => (confirmSignOut ? supabase?.auth.signOut() : setConfirmSignOut(true))}
+          >
+            {confirmSignOut ? 'もう一度押すとログアウトします' : 'ログアウト'}
+          </Button>
+        </Card>
+      )}
+    </div>
+  )
+}

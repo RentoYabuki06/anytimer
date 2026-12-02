@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+  --bg: #f4f4f5;
+  --surface: #ffffff;
+  --surface-2: #f0f0f2;
+  --text: #191919;
+  --muted: #666666;
+  --border: #e2e2e6;
+  --accent: #257de0; /* グラフの系列色 */
+  --button: #1b66c9;
+  --button-text: #ffffff;
+  --danger: #c93434;
+  --good: #008a17;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e0e0f;
+    --surface: #191919;
+    --surface-2: #242426;
+    --text: #efefef;
+    --muted: #9c9c9c;
+    --border: #2f2f33;
+    --accent: #338ced;
+    --button: #338ced;
+    --button-text: #0b0b0c;
+    --danger: #eb6263;
+    --good: #0aac23;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-button: var(--button);
+  --color-button-text: var(--button-text);
+  --color-danger: var(--danger);
+  --color-good: var(--good);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Hiragino Sans',
+    'Noto Sans JP',
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button {
+  touch-action: manipulation; /* ダブルタップでの拡大を止め、連打しやすくする */
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

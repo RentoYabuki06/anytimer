@@ -1,0 +1,269 @@
+import { useMemo, useState } from 'react'
+import { useAllSets, useApp, useExercises, useToday } from '../app/context'
+import { ExercisePicker } from '../components/ExercisePicker'
+import { Button, Card, Sheet, Stepper } from '../components/ui'
+import { addSet, copyDay, deleteSet, updateSet, type SetRow } from '../db'
+import { addDays, formatDay, formatShort, weekday, weekdayName, type Ymd } from '../lib/date'
+import { e1rm } from '../lib/metrics'
+
+type Editor =
+  | { kind: 'add'; exerciseId: string; weightKg: number; reps: number }
+  | { kind: 'edit'; set: SetRow; weightKg: number; reps: number }
+
+const FIRST_TIME = { weightKg: 20, reps: 10 }
+
+const label = (s: Pick<SetRow, 'weightKg' | 'reps'>) => `${s.weightKg}kg × ${s.reps}`
+
+function bestE1rm(sets: SetRow[]): number {
+  return Math.max(0, ...sets.map((s) => e1rm(s.weightKg, s.reps) ?? 0))
+}
+
+export function LogPage() {
+  const { db } = useApp()
+  const todayYmd = useToday()
+  const [date, setDate] = useState<Ymd>(todayYmd)
+  const allSets = useAllSets()
+  const exercises = useExercises()
+  const [picking, setPicking] = useState(false)
+  const [editor, setEditor] = useState<Editor | null>(null)
+
+  const exerciseName = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises])
+
+  /** 種目ごとの全履歴（日付、記録時刻の昇順） */
+  const history = useMemo(() => {
+    const map = new Map<string, SetRow[]>()
+    const sorted = [...(allSets ?? [])].sort((a, b) =>
+      a.performedOn === b.performedOn
+        ? a.createdAt.localeCompare(b.createdAt)
+        : a.performedOn.localeCompare(b.performedOn),
+    )
+    for (const s of sorted) {
+      const list = map.get(s.exerciseId)
+      if (list) list.push(s)
+      else map.set(s.exerciseId, [s])
+    }
+    return map
+  }, [allSets])
+
+  /** この日の記録を、種目ごとに（最初に記録した順で）まとめる */
+  const groups = useMemo(() => {
+    const day = (allSets ?? [])
+      .filter((s) => s.performedOn === date)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const map = new Map<string, SetRow[]>()
+    for (const s of day) {
+      const list = map.get(s.exerciseId)
+      if (list) list.push(s)
+      else map.set(s.exerciseId, [s])
+    }
+    return [...map].map(([exerciseId, sets]) => ({ exerciseId, sets }))
+  }, [allSets, date])
+
+  /** その種目の、この日より前の直近のトレーニング */
+  const previousSession = (exerciseId: string): SetRow[] => {
+    const before = (history.get(exerciseId) ?? []).filter((s) => s.performedOn < date)
+    if (before.length === 0) return []
+    const lastDay = before[before.length - 1].performedOn
+    return before.filter((s) => s.performedOn === lastDay)
+  }
+
+  /** 種目を選んだときの初期値。この日すでに記録があればその最後、なければ前回の 1 セット目 */
+  const suggest = (exerciseId: string) => {
+    const todays = groups.find((g) => g.exerciseId === exerciseId)?.sets
+    if (todays?.length) return todays[todays.length - 1]
+    return previousSession(exerciseId)[0] ?? FIRST_TIME
+  }
+
+  /** 複製元の候補: 直近のトレーニング日と、直近の同じ曜日 */
+  const copySources = useMemo(() => {
+    const days = [...new Set((allSets ?? []).map((s) => s.performedOn))].filter((d) => d < date).sort()
+    const latest = days[days.length - 1]
+    const sameWeekday = days.filter((d) => weekday(d) === weekday(date)).pop()
+    return [...new Set([sameWeekday, latest])].filter((d): d is Ymd => d !== undefined)
+  }, [allSets, date])
+
+  const save = async () => {
+    if (!editor) return
+    if (editor.kind === 'add') {
+      await addSet(db, {
+        exerciseId: editor.exerciseId,
+        performedOn: date,
+        weightKg: editor.weightKg,
+        reps: editor.reps,
+      })
+    } else {
+      await updateSet(db, editor.set.id, { weightKg: editor.weightKg, reps: editor.reps })
+    }
+    setEditor(null)
+  }
+
+  const isToday = date === todayYmd
+
+  return (
+    <div>
+      <header className="flex items-center justify-between pb-3 pt-2">
+        <button
+          type="button"
+          aria-label="前の日"
+          className="h-11 w-11 rounded-xl text-2xl text-muted active:bg-surface-2"
+          onClick={() => setDate(addDays(date, -1))}
+        >
+          ‹
+        </button>
+        <div className="text-center">
+          <h1 className="text-xl font-bold">{isToday ? '今日' : formatDay(date)}</h1>
+          {isToday ? (
+            <div className="text-sm text-muted">{formatDay(date)}</div>
+          ) : (
+            <button type="button" className="text-sm text-accent" onClick={() => setDate(todayYmd)}>
+              今日に戻る
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label="次の日"
+          className="h-11 w-11 rounded-xl text-2xl text-muted active:bg-surface-2 disabled:opacity-30"
+          disabled={date >= todayYmd}
+          onClick={() => setDate(addDays(date, 1))}
+        >
+          ›
+        </button>
+      </header>
+
+      <div className="flex flex-col gap-3">
+        {groups.map(({ exerciseId, sets }) => {
+          const last = sets[sets.length - 1]
+          const prev = previousSession(exerciseId)
+          const priorBest = bestE1rm((history.get(exerciseId) ?? []).filter((s) => s.performedOn < date))
+          const isRecord = priorBest > 0 && bestE1rm(sets) > priorBest
+          return (
+            <Card key={exerciseId}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-bold">{exerciseName.get(exerciseId) ?? '（不明な種目）'}</h2>
+                {isRecord && (
+                  <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-good">
+                    ▲ 自己ベスト更新
+                  </span>
+                )}
+              </div>
+              {prev.length > 0 && (
+                <p className="tabular pt-1 text-xs text-muted">
+                  前回 {formatShort(prev[0].performedOn)}: {prev.map((s) => `${s.weightKg}×${s.reps}`).join(' · ')}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 py-3">
+                {sets.map((s, i) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-label={`${i + 1}セット目 ${label(s)} を修正`}
+                    className="tabular rounded-lg border border-border px-3 py-2 text-sm active:bg-surface-2"
+                    onClick={() => setEditor({ kind: 'edit', set: s, weightKg: s.weightKg, reps: s.reps })}
+                  >
+                    <span className="pr-1.5 text-muted">{i + 1}</span>
+                    {label(s)}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="primary"
+                  className="tabular flex-1"
+                  onClick={() =>
+                    addSet(db, { exerciseId, performedOn: date, weightKg: last.weightKg, reps: last.reps })
+                  }
+                >
+                  ＋ {label(last)}
+                </Button>
+                <Button
+                  onClick={() =>
+                    setEditor({ kind: 'add', exerciseId, weightKg: last.weightKg, reps: last.reps })
+                  }
+                >
+                  変えて追加
+                </Button>
+              </div>
+            </Card>
+          )
+        })}
+
+        {allSets !== undefined && groups.length === 0 && (
+          <Card className="text-center">
+            <p className="py-2 text-muted">この日の記録はまだありません。</p>
+            {copySources.map((source) => (
+              <Button key={source} className="mt-2 w-full" onClick={() => copyDay(db, source, date)}>
+                {formatShort(source)}（{weekdayName(source)}）のメニューを複製
+              </Button>
+            ))}
+          </Card>
+        )}
+      </div>
+
+      <div className="sticky bottom-20 pt-4">
+        <Button
+          variant={groups.length === 0 ? 'primary' : 'secondary'}
+          className="w-full shadow-lg"
+          onClick={() => setPicking(true)}
+        >
+          ＋ 種目を追加
+        </Button>
+      </div>
+
+      {picking && (
+        <ExercisePicker
+          allSets={allSets ?? []}
+          onClose={() => setPicking(false)}
+          onPick={(exerciseId) => {
+            const s = suggest(exerciseId)
+            setPicking(false)
+            setEditor({ kind: 'add', exerciseId, weightKg: s.weightKg, reps: s.reps })
+          }}
+        />
+      )}
+
+      {editor && (
+        <Sheet
+          title={exerciseName.get(editor.kind === 'add' ? editor.exerciseId : editor.set.exerciseId) ?? ''}
+          onClose={() => setEditor(null)}
+        >
+          <div className="flex flex-col gap-5 pb-2 pt-2">
+            <Stepper
+              label="重量"
+              unit="kg"
+              value={editor.weightKg}
+              step={2.5}
+              min={0}
+              max={1000}
+              onChange={(weightKg) => setEditor({ ...editor, weightKg })}
+            />
+            <Stepper
+              label="回数"
+              unit="回"
+              value={editor.reps}
+              step={1}
+              min={1}
+              max={1000}
+              onChange={(reps) => setEditor({ ...editor, reps: Math.round(reps) })}
+            />
+            <Button variant="primary" className="w-full text-lg" onClick={save}>
+              {editor.kind === 'add' ? '記録する' : '保存する'}
+            </Button>
+            {editor.kind === 'edit' && (
+              <Button
+                variant="danger"
+                className="w-full"
+                onClick={async () => {
+                  await deleteSet(db, editor.set.id)
+                  setEditor(null)
+                }}
+              >
+                このセットを削除
+              </Button>
+            )}
+          </div>
+        </Sheet>
+      )}
+    </div>
+  )
+}
