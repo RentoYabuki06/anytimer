@@ -16,7 +16,7 @@
 | PWA | vite-plugin-pwa |
 | 端末内保存 | Dexie（IndexedDB） |
 | 認証・DB | Supabase（Google ログイン、Postgres、RLS） |
-| ホスティング | Cloudflare Pages |
+| ホスティング | Cloudflare（Workers の静的配信） |
 
 ## 手元で動かす
 
@@ -51,21 +51,23 @@ npm run lint
    - 承認済みのリダイレクト URI: `https://<プロジェクトの ref>.supabase.co/auth/v1/callback`
 3. Supabase の Authentication → Providers → Google を有効にし、クライアント ID とシークレットを入れる。
 4. Supabase の Authentication → URL Configuration を設定する。
-   - Site URL: 本番の URL（例: `https://anytimer.pages.dev`）
+   - Site URL: 本番の URL（`https://anytimer.rento-nky-1203.workers.dev`）
    - Redirect URLs: `http://localhost:5173` を追加（手元での開発用）
 
 OAuth 同意画面が「テスト」状態のあいだは、テストユーザーに登録した Google アカウントしかログインできない。友人のアドレスを登録するか、アプリを「公開」に切り替える。
 
-### 3. Cloudflare Pages
+### 3. Cloudflare（Workers の静的配信）
 
-1. このリポジトリを GitHub に push する。
-2. Cloudflare のダッシュボードで Pages のプロジェクトを作り、GitHub のリポジトリを接続する。
-   - ビルドコマンド: `npm run build`
-   - 出力ディレクトリ: `dist`
-   - 環境変数: `VITE_SUPABASE_URL` と `VITE_SUPABASE_ANON_KEY`
-3. デプロイ後の URL を、手順 2-4 の Site URL に入れる。
+公開先は <https://anytimer.rento-nky-1203.workers.dev>。設定は [wrangler.jsonc](wrangler.jsonc) にある。
 
-存在しないパスには `index.html` が返るので、`/ranking` などを直接開いても動く（Pages は `404.html` がなければ SPA として扱う）。
+```bash
+npx wrangler login   # 初回だけ。ブラウザで認可する
+npm run deploy       # ビルドして dist を公開する
+```
+
+- `VITE_SUPABASE_URL` と `VITE_SUPABASE_ANON_KEY` はビルド時に埋め込まれる。`.env.local` に入れてから `npm run deploy` する（入れずに公開するとローカルモードになる）。
+- 公開先の URL を、手順 2-4 の Site URL に入れる。
+- 存在しないパスには `index.html` が返るので、`/ranking` などを直接開いても動く（`not_found_handling` の設定）。
 
 ### 4. 友人を招待する
 
