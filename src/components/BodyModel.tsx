@@ -20,6 +20,15 @@ const PALETTE = {
 
 const MUSCLE_IDS = new Set<string>(MUSCLES.map((m) => m.id))
 
+const DISTANCE = 3.75
+const CENTER_Y = 0.87
+const BODY_HEIGHT = 1.73
+const MAX_ZOOM = 4
+/** ボタンで最初に拡大したときに映す高さ（胸のあたり） */
+const UPPER_BODY_Y = 1.22
+const CONTROL = 'h-11 rounded-full border border-border bg-surface shadow-sm active:bg-surface-2'
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+
 async function loadModel(): Promise<{ manifest: Manifest; data: ArrayBuffer }> {
   const [manifest, data] = await Promise.all([
     fetch('/model/body.json').then((r) => {
@@ -46,6 +55,9 @@ export default function BodyModel({
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [zoomed, setZoomed] = useState(false)
+  /** 拡大・縮小のボタンから three.js 側を動かす関数 */
+  const controlsRef = useRef<{ zoomBy: (factor: number) => void; reset: () => void } | null>(null)
   /** 見た目を塗り直す関数。模型の用意ができたら入る */
   const paintRef = useRef<((levels: Record<MuscleId, number>, selected: MuscleId | null) => void) | null>(null)
   const latest = useRef({ levels, selected, onSelect })
@@ -59,15 +71,12 @@ export default function BodyModel({
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     const canvas = renderer.domElement
-    canvas.style.touchAction = 'pan-y' // 縦のスクロールは通し、横のドラッグだけ回転に使う
     canvas.style.cursor = 'grab'
     canvas.style.display = 'block'
     host.appendChild(canvas)
 
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20)
-    camera.position.set(0, 0.9, 3.75)
-    camera.lookAt(0, 0.87, 0)
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 1.1))
     const key = new THREE.DirectionalLight(0xffffff, 2.2)
     key.position.set(1.2, 2.5, 3)
@@ -161,25 +170,98 @@ export default function BodyModel({
 
     // 触るまではゆっくり回す（動きを減らす設定の端末では回さない）
     let auto = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    let drag: { x: number; startX: number; startY: number; moved: boolean } | null = null
+
+    // --- 拡大と上下の移動。拡大は画角を狭めて行う（近づくより形がゆがまない） ---
+    let zoom = 1
+    let targetY = CENTER_Y
+    /** 画面の縦いっぱいに映る高さ（m） */
+    const visibleHeight = () => (2 * DISTANCE * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / zoom
+    const applyView = () => {
+      zoom = clamp(zoom, 1, MAX_ZOOM)
+      const half = visibleHeight() / 2
+      // 体が画面から出ていかない範囲に収める。等倍では中央に戻る
+      targetY = clamp(targetY, Math.min(CENTER_Y, half - 0.05), Math.max(CENTER_Y, BODY_HEIGHT + 0.05 - half))
+      camera.position.set(0, targetY, DISTANCE)
+      camera.lookAt(0, targetY, 0)
+      camera.zoom = zoom
+      camera.updateProjectionMatrix()
+      // 等倍のときは縦のスワイプをページのスクロールに通す。拡大中は上下の移動に使う
+      canvas.style.touchAction = zoom > 1 ? 'none' : 'pan-y'
+      setZoomed(zoom > 1.01)
+      dirty = true
+    }
+    applyView()
+    /** 画面上の高さ（clientY）に映っている、模型の高さ（m） */
+    const worldYAt = (clientY: number) => {
+      const rect = canvas.getBoundingClientRect()
+      return targetY + (0.5 - (clientY - rect.top) / rect.height) * visibleHeight()
+    }
+    /** anchorY（clientY）に映っている場所を動かさずに、倍率を変える */
+    const zoomAround = (nextZoom: number, anchorY: number) => {
+      const rect = canvas.getBoundingClientRect()
+      const world = worldYAt(anchorY)
+      zoom = clamp(nextZoom, 1, MAX_ZOOM)
+      targetY = world - (0.5 - (anchorY - rect.top) / rect.height) * visibleHeight()
+      applyView()
+    }
+    controlsRef.current = {
+      zoomBy: (factor) => {
+        auto = false
+        if (zoom === 1 && factor > 1) targetY = UPPER_BODY_Y
+        zoom *= factor
+        applyView()
+      },
+      reset: () => {
+        zoom = 1
+        applyView()
+      },
+    }
+
+    // --- 指の操作: 1 本で回転（拡大中は上下の移動も）、2 本でピンチ ---
+    const pointers = new Map<number, { x: number; y: number }>()
+    let drag: { startX: number; startY: number; moved: boolean } | null = null
+    let pinch: { distance: number; zoom: number } | null = null
+    const pinchState = () => {
+      const [a, b] = [...pointers.values()]
+      return { distance: Math.hypot(a.x - b.x, a.y - b.y), midY: (a.y + b.y) / 2 }
+    }
 
     const onDown = (e: PointerEvent) => {
       auto = false
-      drag = { x: e.clientX, startX: e.clientX, startY: e.clientY, moved: false }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       canvas.setPointerCapture(e.pointerId)
-      canvas.style.cursor = 'grabbing'
+      if (pointers.size === 1) {
+        drag = { startX: e.clientX, startY: e.clientY, moved: false }
+        canvas.style.cursor = 'grabbing'
+      } else if (pointers.size === 2) {
+        pinch = { distance: pinchState().distance, zoom }
+        if (drag) drag.moved = true // ピンチのあとに指を離しても、タップとして扱わない
+      }
     }
     const onMove = (e: PointerEvent) => {
-      if (!drag) return
-      figure.rotation.y += (e.clientX - drag.x) * 0.012
-      drag.x = e.clientX
+      const previous = pointers.get(e.pointerId)
+      if (!previous) return
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pinch && pointers.size === 2) {
+        const now = pinchState()
+        if (pinch.distance > 0) zoomAround((pinch.zoom * now.distance) / pinch.distance, now.midY)
+        return
+      }
+      if (!drag || pointers.size !== 1) return
+      figure.rotation.y += (e.clientX - previous.x) * (0.012 / Math.sqrt(zoom))
+      if (zoom > 1) {
+        targetY += ((e.clientY - previous.y) / canvas.clientHeight) * visibleHeight()
+        applyView()
+      }
       if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) drag.moved = true
       dirty = true
     }
     const raycaster = new THREE.Raycaster()
     const onUp = (e: PointerEvent) => {
-      if (!drag) return
-      const tapped = !drag.moved
+      if (!pointers.delete(e.pointerId)) return
+      pinch = null
+      if (pointers.size > 0) return
+      const tapped = drag !== null && !drag.moved
       drag = null
       canvas.style.cursor = 'grab'
       if (!tapped) return
@@ -192,14 +274,32 @@ export default function BodyModel({
       const hit = raycaster.intersectObjects(solid)[0]
       latest.current.onSelect((hit?.object.userData.muscle as MuscleId | null | undefined) ?? null)
     }
-    const onCancel = () => {
-      drag = null
-      canvas.style.cursor = 'grab'
+    const onCancel = (e: PointerEvent) => {
+      pointers.delete(e.pointerId)
+      pinch = null
+      if (pointers.size === 0) {
+        drag = null
+        canvas.style.cursor = 'grab'
+      }
+    }
+    // 2 本指のときは、ブラウザ側のスクロールや拡大を止めて、ピンチをこちらで受け取る
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length >= 2 && e.cancelable) e.preventDefault()
+    }
+    // パソコン: トラックパッドのピンチ（ctrl + ホイールとして届く）で拡大する。ふつうのホイールはページのスクロール
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      auto = false
+      zoomAround(zoom * Math.exp(-e.deltaY * 0.01), e.clientY)
     }
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointermove', onMove)
     canvas.addEventListener('pointerup', onUp)
     canvas.addEventListener('pointercancel', onCancel)
+    canvas.addEventListener('touchstart', onTouchStart, { passive: false })
+    canvas.addEventListener('touchmove', onTouchStart, { passive: false })
+    canvas.addEventListener('wheel', onWheel, { passive: false })
 
     let frame = 0
     let before = performance.now()
@@ -223,6 +323,7 @@ export default function BodyModel({
       observer.disconnect()
       dark.removeEventListener('change', repaint)
       paintRef.current = null
+      controlsRef.current = null
       for (const d of disposables) d.dispose()
       canvas.remove()
     }
@@ -238,6 +339,32 @@ export default function BodyModel({
       {status !== 'ready' && (
         <div className="absolute inset-0 grid place-items-center text-sm text-muted">
           {status === 'loading' ? '模型を読み込み中…' : '模型を読み込めませんでした。'}
+        </div>
+      )}
+      {status === 'ready' && (
+        <div className="absolute bottom-2 right-0 flex flex-col items-end gap-2">
+          {zoomed && (
+            <button type="button" className={`${CONTROL} px-3 text-sm`} onClick={() => controlsRef.current?.reset()}>
+              全身
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="拡大"
+            className={`${CONTROL} w-11 text-xl`}
+            onClick={() => controlsRef.current?.zoomBy(1.5)}
+          >
+            ＋
+          </button>
+          <button
+            type="button"
+            aria-label="縮小"
+            className={`${CONTROL} w-11 text-xl disabled:opacity-40`}
+            disabled={!zoomed}
+            onClick={() => controlsRef.current?.zoomBy(1 / 1.5)}
+          >
+            −
+          </button>
         </div>
       )}
     </div>

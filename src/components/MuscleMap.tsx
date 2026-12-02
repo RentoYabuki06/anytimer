@@ -63,7 +63,7 @@ export function MuscleMap({
             <span className="pl-2 text-muted">{formatSets(totals[selectedMuscle.id])} セット</span>
           </>
         ) : (
-          <span className="text-xs text-muted">横にドラッグで回転。筋肉をタップすると名前が出ます。</span>
+          <span className="text-xs text-muted">ドラッグで回転、2 本指か ＋ − で拡大、タップで名前</span>
         )}
       </p>
 

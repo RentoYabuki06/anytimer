@@ -2,6 +2,7 @@
 // id を 'mock-' で始めておき、自分で入力した記録と区別して消せるようにする。
 
 import { addDays, weekStart, type Ymd } from '../lib/date'
+import type { GroupMember } from '../lib/groupStats'
 import type { AppDb, SetRow } from './index'
 import { PRESET_EXERCISES } from './presets'
 
@@ -80,9 +81,22 @@ function random(seed: number): () => number {
   }
 }
 
+interface MockOptions {
+  seed?: number
+  /** 重量の倍率（力の強さ） */
+  strength?: number
+  /** 伸びの倍率 */
+  growth?: number
+  /** 休む確率の倍率 */
+  skip?: number
+}
+
 /** today までの 20 週間ぶんの記録を作る。today が予定日なら必ず含める */
-export function mockSets(today: Ymd): SetRow[] {
-  const rand = random(20261202)
+export function mockSets(
+  today: Ymd,
+  { seed = 20261202, strength = 1, growth = 1, skip = 1 }: MockOptions = {},
+): SetRow[] {
+  const rand = random(seed)
   const exerciseId = new Map(PRESET_EXERCISES.map((e) => [e.name, e.id]))
   const firstMonday = addDays(weekStart(today), -7 * (WEEKS - 1))
   const rows: SetRow[] = []
@@ -90,7 +104,7 @@ export function mockSets(today: Ymd): SetRow[] {
   for (let week = 0; week < WEEKS; week++) {
     for (const { offset, skipRate, menu } of SCHEDULE) {
       const day = addDays(firstMonday, week * 7 + offset)
-      const skipped = rand() < skipRate
+      const skipped = rand() < skipRate * skip
       if (day > today || (skipped && day !== today)) continue
 
       const progress = week / (WEEKS - 1)
@@ -98,8 +112,8 @@ export function mockSets(today: Ymd): SetRow[] {
       for (const plan of menu) {
         // ときどき伸び悩む（1 刻みぶん軽い日がある）
         const dip = rand() < 0.2 ? plan.step : 0
-        const raw = plan.from + (plan.to - plan.from) * progress - dip
-        const weightKg = Math.max(plan.from, Math.round(raw / plan.step) * plan.step)
+        const raw = (plan.from + (plan.to - plan.from) * growth * progress) * strength - dip
+        const weightKg = Math.max(0, Math.round(raw / plan.step) * plan.step)
         for (let i = 0; i < plan.sets; i++) {
           const n = rows.length
           rows.push({
@@ -133,4 +147,19 @@ export async function seedMockData(db: AppDb, today: Ymd): Promise<number> {
     await db.sets.bulkAdd(rows)
   })
   return rows.length
+}
+
+/** ランキングのモック表示に出す、架空の友人 */
+const MOCK_FRIENDS: { name: string; weeklyGoal: number; options: MockOptions }[] = [
+  { name: 'ケンタ', weeklyGoal: 3, options: { seed: 11, strength: 1.25, growth: 0.5, skip: 0.4 } },
+  { name: 'ミサキ', weeklyGoal: 3, options: { seed: 22, strength: 0.55, growth: 1.8, skip: 1 } },
+  { name: 'ダイチ', weeklyGoal: 2, options: { seed: 33, strength: 0.95, growth: 1, skip: 2.5 } },
+  { name: 'ユウ', weeklyGoal: 4, options: { seed: 44, strength: 0.75, growth: 1.3, skip: 0.15 } },
+]
+
+export function mockFriends(today: Ymd): { member: GroupMember; sets: SetRow[] }[] {
+  return MOCK_FRIENDS.map((f, i) => ({
+    member: { user_id: `mock-friend-${i}`, display_name: f.name, avatar_url: null, weekly_goal: f.weeklyGoal },
+    sets: mockSets(today, f.options),
+  }))
 }

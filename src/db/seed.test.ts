@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { addSet, openDb } from './index'
 import { PRESET_EXERCISES } from './presets'
-import { clearMockData, mockSets, seedMockData } from './seed'
+import { statsFromSets } from '../lib/groupStats'
+import { clearMockData, mockFriends, mockSets, seedMockData } from './seed'
 
 const TODAY = '2026-12-02' // 水曜
 
@@ -34,5 +35,18 @@ describe('モック記録', () => {
 
     await clearMockData(db)
     expect((await db.sets.toArray()).map((r) => r.id)).toEqual([mine])
+  })
+
+  it('架空の友人は毎回同じ記録になり、サーバーと同じ形の集計にできる', () => {
+    const friends = mockFriends(TODAY)
+    expect(mockFriends(TODAY)).toEqual(friends)
+    expect(new Set(friends.map((f) => f.sets.length)).size).toBeGreaterThan(1)
+
+    const stats = statsFromSets(friends, PRESET_EXERCISES[0].id)
+    expect(stats.members).toHaveLength(friends.length)
+    for (const f of friends) {
+      expect(stats.days.some((x) => x.u === f.member.user_id && x.v > 0)).toBe(true)
+      expect(stats.e1rm.some((x) => x.u === f.member.user_id && x.e > 0)).toBe(true)
+    }
   })
 })

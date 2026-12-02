@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PENDING_JOIN_KEY } from '../app/AppProvider'
-import { useApp, useExercises, useToday } from '../app/context'
+import { useAllSets, useApp, useExercises, useProfile, useToday } from '../app/context'
 import { Button, Card, PageTitle, Segmented } from '../components/ui'
 import { PRESET_EXERCISES } from '../db/presets'
+import { mockFriends } from '../db/seed'
 import { monthStart, weekStart } from '../lib/date'
+import { statsFromSets, type GroupStats } from '../lib/groupStats'
 import {
   countDaysInRange,
   formatGrowth,
@@ -20,12 +22,8 @@ interface Group {
   invite_code: string
 }
 
-/** RPC group_daily_stats の返り値 */
-interface Stats {
-  members: { user_id: string; display_name: string; avatar_url: string | null; weekly_goal: number }[]
-  days: { u: string; d: string; v: number }[]
-  e1rm: { u: string; d: string; e: number }[]
-}
+/** ローカルモードで見せる、架空のグループ */
+const MOCK_GROUP: Group = { id: 'mock', name: 'モックのグループ', invite_code: '' }
 
 type Metric = 'growth' | 'streak' | 'count' | 'volume'
 type Period = 'week' | 'month'
@@ -52,7 +50,7 @@ export function RankingPage() {
   const exercises = useExercises()
   const [groups, setGroups] = useState<Group[] | null>(null)
   const [groupId, setGroupId] = useState(() => localStorage.getItem(SELECTED_GROUP_KEY))
-  const [stats, setStats] = useState<Stats | null>(null)
+  const [remoteStats, setStats] = useState<GroupStats | null>(null)
   const [metric, setMetric] = useState<Metric>('growth')
   const [period, setPeriod] = useState<Period>('week')
   const [exerciseId, setExerciseId] = useState(PRESET_EXERCISES[0].id)
@@ -60,7 +58,25 @@ export function RankingPage() {
   const [loading, setLoading] = useState(false)
   const [managing, setManaging] = useState(false)
 
-  const group = groups?.find((g) => g.id === groupId) ?? groups?.[0] ?? null
+  const group = mode === 'local' ? MOCK_GROUP : (groups?.find((g) => g.id === groupId) ?? groups?.[0] ?? null)
+
+  // ローカルモード: 自分の端末内の記録と、架空の友人の記録からランキングを作る
+  const ownSets = useAllSets()
+  const profile = useProfile()
+  const mockStats = useMemo(() => {
+    if (mode !== 'local') return null
+    const me = {
+      member: {
+        user_id: userId,
+        display_name: profile.displayName || 'あなた',
+        avatar_url: null,
+        weekly_goal: profile.weeklyGoal,
+      },
+      sets: ownSets ?? [],
+    }
+    return statsFromSets([me, ...mockFriends(todayYmd)], exerciseId)
+  }, [mode, userId, profile, ownSets, todayYmd, exerciseId])
+  const stats = mode === 'local' ? mockStats : remoteStats
 
   const loadGroups = useCallback(async () => {
     if (!supabase) return
@@ -84,7 +100,7 @@ export function RankingPage() {
       p_exercise: exerciseId,
     })
     if (error) setError(`ランキングの取得に失敗しました: ${error.message}`)
-    else setStats(data as Stats)
+    else setStats(data as GroupStats)
     setLoading(false)
   }, [group, exerciseId, sync])
 
@@ -126,20 +142,6 @@ export function RankingPage() {
     }))
   }, [stats, metric, from, todayYmd])
 
-  if (mode === 'local') {
-    return (
-      <div>
-        <PageTitle>ランキング</PageTitle>
-        <Card>
-          <p className="text-muted">
-            Supabase が未設定のため、いまは端末内だけで動いています。友人と競うには README
-            の手順で接続先を設定してください。
-          </p>
-        </Card>
-      </div>
-    )
-  }
-
   return (
     <div className="flex flex-col gap-3">
       <PageTitle
@@ -153,6 +155,15 @@ export function RankingPage() {
       >
         ランキング
       </PageTitle>
+
+      {mode === 'local' && (
+        <Card>
+          <p className="text-sm text-muted">
+            モックの表示です。自分の行は、この端末の記録（設定タブで入れたモックデータを含む）から計算しています。ほかの 4
+            人は架空の友人です。実際の友人と競うには、README の手順で Supabase を設定してください。
+          </p>
+        </Card>
+      )}
 
       {error && (
         <Card>
@@ -232,14 +243,16 @@ export function RankingPage() {
           <Card>
             <div className="flex items-baseline justify-between gap-2 pb-1">
               <h2 className="font-bold">{group.name}</h2>
-              <button
-                type="button"
-                className="min-h-8 text-sm text-accent disabled:opacity-40"
-                disabled={loading}
-                onClick={loadStats}
-              >
-                {loading ? '更新中…' : '更新'}
-              </button>
+              {mode === 'cloud' && (
+                <button
+                  type="button"
+                  className="min-h-8 text-sm text-accent disabled:opacity-40"
+                  disabled={loading}
+                  onClick={loadStats}
+                >
+                  {loading ? '更新中…' : '更新'}
+                </button>
+              )}
             </div>
             <p className="pb-2 text-xs text-muted">{METRIC_NOTE[metric]}</p>
             {stats === null && !error && <p className="py-6 text-center text-muted">読み込み中…</p>}
