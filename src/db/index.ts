@@ -1,0 +1,169 @@
+import Dexie, { type EntityTable } from 'dexie'
+import type { Ymd } from '../lib/date'
+import { PRESET_EXERCISES } from './presets'
+
+/** 端末内の行に共通する同期用の項目 */
+interface Syncable {
+  /** サーバーが付けた更新時刻。まだ一度も送っていなければ null */
+  updatedAt: string | null
+  deletedAt: string | null
+  /** 1 = まだサーバーに送っていない変更がある */
+  dirty: 0 | 1
+  /** 端末で書き換えるたびに増やす。送信中に書き換えられたかの判定に使う */
+  rev: number
+}
+
+export interface SetRow extends Syncable {
+  id: string
+  exerciseId: string
+  performedOn: Ymd
+  weightKg: number
+  reps: number
+  /** 端末で記録した時刻。同じ日の中の並び順に使う */
+  createdAt: string
+}
+
+export interface ExerciseRow extends Syncable {
+  id: string
+  /** null はプリセット */
+  ownerId: string | null
+  name: string
+  bodyPart: string
+}
+
+export interface Profile {
+  displayName: string
+  avatarUrl: string | null
+  weeklyGoal: number
+}
+
+export interface MetaRow {
+  key: string
+  value: unknown
+}
+
+export type AppDb = Dexie & {
+  sets: EntityTable<SetRow, 'id'>
+  exercises: EntityTable<ExerciseRow, 'id'>
+  meta: EntityTable<MetaRow, 'key'>
+}
+
+export const DEFAULT_PROFILE: Profile = { displayName: '', avatarUrl: null, weeklyGoal: 3 }
+
+/** 利用者ごとに別の DB にする（同じ端末で別の人がログインしても混ざらない） */
+export function openDb(userId: string): AppDb {
+  const db = new Dexie(`anytimer-${userId}`) as AppDb
+  db.version(1).stores({
+    sets: 'id, performedOn, exerciseId, [exerciseId+performedOn], dirty',
+    exercises: 'id, dirty',
+    meta: 'key',
+  })
+  db.on('populate', (tx) => {
+    tx.table<ExerciseRow>('exercises').bulkAdd(
+      PRESET_EXERCISES.map((p) => ({
+        ...p,
+        ownerId: null,
+        updatedAt: null,
+        deletedAt: null,
+        dirty: 0 as const,
+        rev: 0,
+      })),
+    )
+  })
+  return db
+}
+
+// ---------------------------------------------------------------------------
+// 書き込み。必ずここを通して dirty と rev を更新する。
+// ---------------------------------------------------------------------------
+
+export async function addSet(
+  db: AppDb,
+  input: Pick<SetRow, 'exerciseId' | 'performedOn' | 'weightKg' | 'reps'>,
+  createdAt: Date = new Date(),
+): Promise<string> {
+  const id = crypto.randomUUID()
+  await db.sets.add({
+    id,
+    ...input,
+    createdAt: createdAt.toISOString(),
+    updatedAt: null,
+    deletedAt: null,
+    dirty: 1,
+    rev: 1,
+  })
+  return id
+}
+
+export async function updateSet(db: AppDb, id: string, patch: Pick<SetRow, 'weightKg' | 'reps'>) {
+  await db.sets
+    .where('id')
+    .equals(id)
+    .modify((row) => {
+      row.weightKg = patch.weightKg
+      row.reps = patch.reps
+      row.dirty = 1
+      row.rev++
+    })
+}
+
+export async function deleteSet(db: AppDb, id: string) {
+  await db.sets
+    .where('id')
+    .equals(id)
+    .modify((row) => {
+      row.deletedAt = new Date().toISOString()
+      row.dirty = 1
+      row.rev++
+    })
+}
+
+/** 別の日のセットを、並び順を保ったまま指定日に複製する */
+export async function copyDay(db: AppDb, from: Ymd, to: Ymd) {
+  const source = (await db.sets.where('performedOn').equals(from).sortBy('createdAt')).filter(
+    (s) => !s.deletedAt,
+  )
+  const base = Date.now()
+  await db.sets.bulkAdd(
+    source.map((s, i) => ({
+      id: crypto.randomUUID(),
+      exerciseId: s.exerciseId,
+      performedOn: to,
+      weightKg: s.weightKg,
+      reps: s.reps,
+      createdAt: new Date(base + i).toISOString(),
+      updatedAt: null,
+      deletedAt: null,
+      dirty: 1 as const,
+      rev: 1,
+    })),
+  )
+}
+
+export async function addExercise(
+  db: AppDb,
+  ownerId: string,
+  input: { name: string; bodyPart: string },
+): Promise<string> {
+  const id = crypto.randomUUID()
+  await db.exercises.add({
+    id,
+    ownerId,
+    name: input.name.trim(),
+    bodyPart: input.bodyPart,
+    updatedAt: null,
+    deletedAt: null,
+    dirty: 1,
+    rev: 1,
+  })
+  return id
+}
+
+export async function getProfile(db: AppDb): Promise<Profile> {
+  const row = await db.meta.get('profile')
+  return (row?.value as Profile | undefined) ?? DEFAULT_PROFILE
+}
+
+export async function saveProfile(db: AppDb, profile: Profile) {
+  await db.meta.put({ key: 'profile', value: profile })
+}
