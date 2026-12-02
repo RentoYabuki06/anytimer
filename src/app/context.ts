@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { DEFAULT_PROFILE, getProfile, type AppDb, type ExerciseRow, type Profile, type SetRow } from '../db'
+import type { Weights } from '../lib/muscles'
 import { today, type Ymd } from '../lib/date'
 import type { SyncEngine, SyncState } from '../sync/sync'
 
@@ -32,7 +33,8 @@ export function usePendingCount(): number {
     useLiveQuery(
       async () =>
         (await db.sets.where('dirty').equals(1).count()) +
-        (await db.exercises.where('dirty').equals(1).count()),
+        (await db.exercises.where('dirty').equals(1).count()) +
+        (await db.muscleOverrides.where('dirty').equals(1).count()),
       [db],
     ) ?? 0
   )
@@ -52,6 +54,19 @@ export function useAllSets(): SetRow[] | undefined {
 export function useExercises(): ExerciseRow[] {
   const { db } = useApp()
   return useLiveQuery(async () => (await db.exercises.toArray()).filter((e) => !e.deletedAt), [db]) ?? []
+}
+
+const NO_OVERRIDES = new Map<string, Weights>()
+
+/** 利用者が決めた、種目の id → 筋肉の紐付け */
+export function useMuscleOverrides(): Map<string, Weights> {
+  const { db } = useApp()
+  return (
+    useLiveQuery(async () => {
+      const rows = await db.muscleOverrides.toArray()
+      return new Map(rows.filter((r) => !r.deletedAt).map((r) => [r.id, r.weights]))
+    }, [db]) ?? NO_OVERRIDES
+  )
 }
 
 /** 今日の日付。アプリを開いたまま日付が変わっても追従する */

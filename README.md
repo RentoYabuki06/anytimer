@@ -42,7 +42,7 @@ npm run lint
 ### 1. Supabase
 
 1. <https://supabase.com> でプロジェクトを作る（リージョンは Tokyo が近い）。
-2. SQL Editor に [supabase/migrations/0001_init.sql](supabase/migrations/0001_init.sql) の中身を貼り付けて実行する。
+2. SQL Editor に [supabase/migrations/](supabase/migrations/) の SQL を、番号の順に 1 つずつ貼り付けて実行する（`0001_init.sql` → `0002_exercise_muscles.sql`）。
 3. Project Settings → API の **Project URL** と **anon public key** を控える。
 4. `.env.example` を `.env.local` にコピーし、控えた 2 つの値を入れる。
 
@@ -93,7 +93,12 @@ npm run deploy       # ビルドして dist を公開する
 | 総挙上量 | 期間内の `重量 × 回数` の合計 |
 | 部位ごとのセット数 | 種目ごとに、主に使う筋肉を 1 セット、補助で使う筋肉を 0.5 セットと数える。自分で追加した種目は部位からおおまかに割り当てる。色と棒は週あたり 20 セットで最大（アプリ側で決めた目安） |
 
-計算は [src/lib/metrics.ts](src/lib/metrics.ts) にある。種目と筋肉の対応は [src/lib/muscles.ts](src/lib/muscles.ts) にある。
+計算は [src/lib/metrics.ts](src/lib/metrics.ts) にある。
+### 種目と筋肉の紐付け
+
+- 種目名から、辞書（[src/lib/muscleDictionary.ts](src/lib/muscleDictionary.ts)、約 150 種目と別名）で使う筋肉の候補を出す。表記のゆれ（全角半角、ひらがな、空白）はならして照合し、完全一致がなければ、名前に含まれるいちばん長い別名で選ぶ。
+- 辞書に無い名前は、含まれる語（カール、プレス、レイズなど）から推定し、それも無ければ部位から割り当てる。
+- 利用者は、種目を追加するときと、設定または成長タブの「種目との紐付け」から、候補を直せる。直した内容だけを保存し（端末内 DB の `muscleOverrides`、サーバーの `exercise_muscles`）、直していない種目は常に辞書の候補を使う。辞書を直せば、直していない種目にそのまま反映される。
 
 ## 人体模型のデータ
 

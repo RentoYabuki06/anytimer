@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EntityTable } from 'dexie'
-import { saveProfile, type AppDb, type ExerciseRow, type SetRow } from '../db'
+import { saveProfile, type AppDb, type ExerciseRow, type MuscleOverrideRow, type SetRow } from '../db'
+import type { Weights } from '../lib/muscles'
 
 // 同期の考え方
 // - 自分の記録は端末内 DB が正本。書き込みは dirty = 1 を立てて即座に終わる。
@@ -34,6 +35,13 @@ interface RemoteExercise {
   deleted_at: string | null
 }
 
+interface RemoteMuscleOverride {
+  exercise_id: string
+  weights: Weights
+  updated_at: string
+  deleted_at: string | null
+}
+
 const SET_COLUMNS = 'id, exercise_id, performed_on, weight_kg, reps, created_at, updated_at, deleted_at'
 const EXERCISE_COLUMNS = 'id, owner_id, name, body_part, updated_at, deleted_at'
 
@@ -63,6 +71,10 @@ export function exerciseFromRemote(r: RemoteExercise): ExerciseRow {
     dirty: 0,
     rev: 0,
   }
+}
+
+export function muscleOverrideFromRemote(r: RemoteMuscleOverride): MuscleOverrideRow {
+  return { id: r.exercise_id, weights: r.weights, updatedAt: r.updated_at, deletedAt: r.deleted_at, dirty: 0, rev: 0 }
 }
 
 type SyncRow = { id: string; dirty: 0 | 1; rev: number }
@@ -107,6 +119,17 @@ async function pushAll(db: AppDb, sb: SupabaseClient, userId: string) {
     )
     if (error) throw new Error(`種目の送信に失敗: ${error.message}`)
     await markPushed(db.exercises, chunk)
+  }
+
+  const overrides = await db.muscleOverrides.where('dirty').equals(1).toArray()
+  for (let i = 0; i < overrides.length; i += PUSH_CHUNK) {
+    const chunk = overrides.slice(i, i + PUSH_CHUNK)
+    const { error } = await sb.from('exercise_muscles').upsert(
+      chunk.map((o) => ({ user_id: userId, exercise_id: o.id, weights: o.weights, deleted_at: o.deletedAt })),
+      { onConflict: 'user_id,exercise_id' },
+    )
+    if (error) throw new Error(`種目と筋肉の紐付けの送信に失敗: ${error.message}`)
+    await markPushed(db.muscleOverrides, chunk)
   }
 
   const sets = await db.sets.where('dirty').equals(1).toArray()
@@ -177,6 +200,27 @@ async function pullExercises(db: AppDb, sb: SupabaseClient, userId: string) {
   if (newest) await db.meta.put({ key: 'cursor:exercises', value: newest })
 }
 
+async function pullMuscleOverrides(db: AppDb, sb: SupabaseClient, userId: string) {
+  const since = await readCursor(db, 'cursor:exercise_muscles')
+  let newest: string | null = null
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await sb
+      .from('exercise_muscles')
+      .select('exercise_id, weights, updated_at, deleted_at')
+      .eq('user_id', userId)
+      .gt('updated_at', since)
+      .order('updated_at')
+      .order('exercise_id')
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(`種目と筋肉の紐付けの取得に失敗: ${error.message}`)
+    const rows = data as RemoteMuscleOverride[]
+    await mergeRemote(db.muscleOverrides, rows.map(muscleOverrideFromRemote))
+    if (rows.length > 0) newest = rows[rows.length - 1].updated_at
+    if (rows.length < PAGE) break
+  }
+  if (newest) await db.meta.put({ key: 'cursor:exercise_muscles', value: newest })
+}
+
 async function pullProfile(db: AppDb, sb: SupabaseClient, userId: string) {
   const { data, error } = await sb
     .from('profiles')
@@ -197,6 +241,7 @@ export async function syncOnce(db: AppDb, sb: SupabaseClient, userId: string) {
   await pushAll(db, sb, userId)
   await pullExercises(db, sb, userId)
   await pullSets(db, sb, userId)
+  await pullMuscleOverrides(db, sb, userId)
   await pullProfile(db, sb, userId)
 }
 

@@ -1,6 +1,16 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addSet, copyDay, deleteSet, openDb, updateSet, type AppDb, type SetRow } from '../db'
+import {
+  addSet,
+  clearMuscleOverride,
+  copyDay,
+  deleteSet,
+  openDb,
+  saveMuscleOverride,
+  updateSet,
+  type AppDb,
+  type SetRow,
+} from '../db'
 import { PRESET_EXERCISES } from '../db/presets'
 import { markPushed, mergeRemote } from './sync'
 
@@ -57,6 +67,39 @@ describe('端末内 DB', () => {
     const copied = await db.sets.where('performedOn').equals('2026-12-02').sortBy('createdAt')
     expect(copied.map((s) => s.weightKg)).toEqual([60, 70])
     expect(copied.every((s) => s.dirty === 1)).toBe(true)
+  })
+})
+
+describe('種目と筋肉の紐付け', () => {
+  it('保存・変更・取り消しのたびに未送信になり、rev が進む', async () => {
+    await saveMuscleOverride(db, BENCH, { triceps: 1 })
+    await saveMuscleOverride(db, BENCH, { triceps: 1, chestLower: 0.5 })
+    expect(await db.muscleOverrides.get(BENCH)).toMatchObject({
+      weights: { triceps: 1, chestLower: 0.5 },
+      deletedAt: null,
+      dirty: 1,
+      rev: 2,
+    })
+
+    await db.muscleOverrides.update(BENCH, { dirty: 0 })
+    await clearMuscleOverride(db, BENCH)
+    const cleared = await db.muscleOverrides.get(BENCH)
+    expect(cleared?.deletedAt).not.toBeNull()
+    expect(cleared).toMatchObject({ dirty: 1, rev: 3 })
+
+    // 取り消したあとに保存し直すと、また有効になる
+    await saveMuscleOverride(db, BENCH, { abs: 1 })
+    expect(await db.muscleOverrides.get(BENCH)).toMatchObject({ weights: { abs: 1 }, deletedAt: null, rev: 4 })
+  })
+
+  it('サーバーから来た紐付けは、端末に未送信の変更がなければ取り込む', async () => {
+    const remote = { id: BENCH, weights: { lats: 1 }, updatedAt: '2026-12-01T10:00:05.000Z', deletedAt: null, dirty: 0 as const, rev: 0 }
+    await mergeRemote(db.muscleOverrides, [remote])
+    expect((await db.muscleOverrides.get(BENCH))?.weights).toEqual({ lats: 1 })
+
+    await saveMuscleOverride(db, BENCH, { abs: 1 })
+    await mergeRemote(db.muscleOverrides, [remote])
+    expect((await db.muscleOverrides.get(BENCH))?.weights).toEqual({ abs: 1 })
   })
 })
 

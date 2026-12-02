@@ -1,7 +1,8 @@
-// 種目 → 使う筋肉の対応と、筋肉ごとのセット数の集計。
+// 筋肉の一覧と、筋肉ごとのセット数の集計。種目 → 筋肉の辞書は muscleDictionary.ts にある。
 // 主に使う筋肉は 1 セット、補助的に使う筋肉は 0.5 セットと数える。
 
 import type { Ymd } from './date'
+import { suggestMuscles } from './muscleDictionary'
 
 export type MuscleId =
   | 'chestUpper'
@@ -42,44 +43,11 @@ export const MUSCLES: { id: MuscleId; name: string; group: string }[] = [
   { id: 'calves', name: 'ふくらはぎ', group: '脚' },
 ]
 
-type Weights = Partial<Record<MuscleId, number>>
+export type Weights = Partial<Record<MuscleId, number>>
 
-/** プリセット種目（名前で引く。src/db/presets.ts と揃えること） */
-const BY_EXERCISE_NAME: Record<string, Weights> = {
-  ベンチプレス: { chestLower: 1, chestUpper: 0.5, deltFront: 0.5, triceps: 0.5 },
-  スクワット: { quads: 1, glutes: 1, hams: 0.5, erectors: 0.5 },
-  デッドリフト: { hams: 1, glutes: 1, erectors: 1, traps: 0.5, lats: 0.5, forearms: 0.5 },
-  ショルダープレス: { deltFront: 1, deltSide: 0.5, triceps: 0.5 },
-  ラットプルダウン: { lats: 1, biceps: 0.5, deltRear: 0.5 },
-  懸垂: { lats: 1, biceps: 0.5, deltRear: 0.5, forearms: 0.5 },
-  ベントオーバーロウ: { lats: 1, traps: 1, deltRear: 0.5, biceps: 0.5, erectors: 0.5 },
-  シーテッドロウ: { lats: 1, traps: 1, deltRear: 0.5, biceps: 0.5 },
-  インクラインベンチプレス: { chestUpper: 1, chestLower: 0.5, deltFront: 0.5, triceps: 0.5 },
-  ダンベルプレス: { chestLower: 1, chestUpper: 0.5, deltFront: 0.5, triceps: 0.5 },
-  チェストフライ: { chestLower: 1, deltFront: 0.5 },
-  ディップス: { chestLower: 1, triceps: 1, deltFront: 0.5 },
-  レッグプレス: { quads: 1, glutes: 0.5, hams: 0.5 },
-  レッグエクステンション: { quads: 1 },
-  レッグカール: { hams: 1 },
-  ブルガリアンスクワット: { quads: 1, glutes: 1, hams: 0.5 },
-  サイドレイズ: { deltSide: 1, traps: 0.5 },
-  アームカール: { biceps: 1, forearms: 0.5 },
-  トライセプスプレスダウン: { triceps: 1 },
-  アブローラー: { abs: 1, obliques: 0.5, lats: 0.5 },
-}
-
-/** 自分で追加した種目は、部位からおおまかに割り当てる */
-const BY_BODY_PART: Record<string, Weights> = {
-  胸: { chestLower: 1, chestUpper: 0.5 },
-  背中: { lats: 1, traps: 0.5 },
-  脚: { quads: 1, glutes: 0.5, hams: 0.5 },
-  肩: { deltSide: 1, deltFront: 0.5 },
-  腕: { biceps: 0.5, triceps: 0.5 },
-  腹: { abs: 1 },
-}
-
-export function musclesOf(exercise: { name: string; bodyPart: string }): Weights {
-  return BY_EXERCISE_NAME[exercise.name] ?? BY_BODY_PART[exercise.bodyPart] ?? {}
+/** 種目が使う筋肉。利用者が決めた紐付けがあればそれを、なければ辞書からの候補を使う */
+export function musclesOf(exercise: { name: string; bodyPart: string }, override?: Weights): Weights {
+  return override ?? suggestMuscles(exercise).weights
 }
 
 /** from〜to（両端を含む）の、筋肉ごとのセット数 */
@@ -88,8 +56,10 @@ export function muscleSets(
   exercises: { id: string; name: string; bodyPart: string }[],
   from: Ymd,
   to: Ymd,
+  /** 利用者が決めた紐付け（種目の id → 筋肉） */
+  overrides?: Map<string, Weights>,
 ): Record<MuscleId, number> {
-  const weights = new Map(exercises.map((e) => [e.id, musclesOf(e)]))
+  const weights = new Map(exercises.map((e) => [e.id, musclesOf(e, overrides?.get(e.id))]))
   const totals = Object.fromEntries(MUSCLES.map((m) => [m.id, 0])) as Record<MuscleId, number>
   for (const s of sets) {
     if (s.performedOn < from || s.performedOn > to) continue
@@ -98,6 +68,19 @@ export function muscleSets(
     for (const [id, value] of Object.entries(w)) totals[id as MuscleId] += value
   }
   return totals
+}
+
+/** 紐付けを 1 行で表す。例: 広背筋 / 補助: 上腕二頭筋、三角筋（後部） */
+export function describeWeights(weights: Weights): string {
+  const names = (value: number) => MUSCLES.filter((m) => weights[m.id] === value).map((m) => m.name)
+  const main = names(1)
+  const sub = names(0.5)
+  if (main.length + sub.length === 0) return '紐付けなし'
+  return [main.join('、'), sub.length > 0 ? `補助: ${sub.join('、')}` : ''].filter(Boolean).join(' / ')
+}
+
+export function sameWeights(a: Weights, b: Weights): boolean {
+  return MUSCLES.every((m) => (a[m.id] ?? 0) === (b[m.id] ?? 0))
 }
 
 /** 1 週間でこのセット数に達したら、色をいちばん濃くする */

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Ymd } from '../lib/date'
+import type { Weights } from '../lib/muscles'
 import { PRESET_EXERCISES } from './presets'
 
 /** 端末内の行に共通する同期用の項目 */
@@ -31,6 +32,13 @@ export interface ExerciseRow extends Syncable {
   bodyPart: string
 }
 
+/** 利用者が決めた、種目 → 筋肉の紐付け。行がない種目は辞書からの候補を使う */
+export interface MuscleOverrideRow extends Syncable {
+  /** 種目の id */
+  id: string
+  weights: Weights
+}
+
 export interface Profile {
   displayName: string
   avatarUrl: string | null
@@ -45,6 +53,7 @@ export interface MetaRow {
 export type AppDb = Dexie & {
   sets: EntityTable<SetRow, 'id'>
   exercises: EntityTable<ExerciseRow, 'id'>
+  muscleOverrides: EntityTable<MuscleOverrideRow, 'id'>
   meta: EntityTable<MetaRow, 'key'>
 }
 
@@ -58,6 +67,7 @@ export function openDb(userId: string): AppDb {
     exercises: 'id, dirty',
     meta: 'key',
   })
+  db.version(2).stores({ muscleOverrides: 'id, dirty' })
   db.on('populate', (tx) => {
     tx.table<ExerciseRow>('exercises').bulkAdd(
       PRESET_EXERCISES.map((p) => ({
@@ -157,6 +167,31 @@ export async function addExercise(
     rev: 1,
   })
   return id
+}
+
+/** 種目の紐付けを保存する */
+export async function saveMuscleOverride(db: AppDb, exerciseId: string, weights: Weights) {
+  const current = await db.muscleOverrides.get(exerciseId)
+  await db.muscleOverrides.put({
+    id: exerciseId,
+    weights,
+    updatedAt: current?.updatedAt ?? null,
+    deletedAt: null,
+    dirty: 1,
+    rev: (current?.rev ?? 0) + 1,
+  })
+}
+
+/** 種目の紐付けを消して、辞書からの候補に戻す */
+export async function clearMuscleOverride(db: AppDb, exerciseId: string) {
+  await db.muscleOverrides
+    .where('id')
+    .equals(exerciseId)
+    .modify((row) => {
+      row.deletedAt = new Date().toISOString()
+      row.dirty = 1
+      row.rev++
+    })
 }
 
 export async function getProfile(db: AppDb): Promise<Profile> {

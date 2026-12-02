@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useApp, usePendingCount, useProfile, useSyncState, useToday } from '../app/context'
+import { ExerciseMuscleManager } from '../components/MuscleEditor'
 import { Button, Card, PageTitle } from '../components/ui'
 import { saveProfile } from '../db'
 import { clearMockData, MOCK_ID_PREFIX, seedMockData } from '../db/seed'
@@ -19,6 +20,7 @@ export function SettingsPage() {
   const [draftName, setDraftName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [managingMuscles, setManagingMuscles] = useState(false)
 
   /** プロフィールはサーバーを先に書き換え、成功したら端末の控えも更新する */
   const update = async (patch: { displayName?: string; weeklyGoal?: number }) => {
@@ -89,6 +91,17 @@ export function SettingsPage() {
           ))}
         </div>
       </Card>
+
+      <Card>
+        <h2 className="font-bold">種目と筋肉の紐付け</h2>
+        <p className="py-2 text-xs text-muted">
+          成長タブの「鍛えた部位」で、どの種目をどの筋肉として数えるかを変えられます。
+        </p>
+        <Button className="w-full" onClick={() => setManagingMuscles(true)}>
+          紐付けを見る・変える
+        </Button>
+      </Card>
+      {managingMuscles && <ExerciseMuscleManager onClose={() => setManagingMuscles(false)} />}
 
       {error && <p className="px-1 text-danger">{error}</p>}
 

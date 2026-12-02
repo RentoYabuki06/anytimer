@@ -46,6 +46,7 @@ beforeAll(async () => {
     grant usage on schema auth to authenticated;
   `)
   await db.exec(readFileSync(new URL('./migrations/0001_init.sql', import.meta.url), 'utf8'))
+  await db.exec(readFileSync(new URL('./migrations/0002_exercise_muscles.sql', import.meta.url), 'utf8'))
 
   await db.query(`insert into auth.users values ($1, 'a@example.com', '{"full_name": "Aさん"}')`, [A])
   await db.query(`insert into auth.users values ($1, 'b@example.com', '{}')`, [B])
@@ -220,6 +221,28 @@ describe('同期で使う書き込み', () => {
       await expect(
         db.query(`insert into public.exercises (id, owner_id, name) values (gen_random_uuid(), $1, 'x')`, [B]),
       ).rejects.toThrow(/row-level security/)
+    })
+  })
+
+  it('種目と筋肉の紐付けは、本人だけが読み書きできる（同じグループの人にも見えない）', async () => {
+    const upsert = (user: string, weights: string) =>
+      db.query(
+        `insert into public.exercise_muscles (user_id, exercise_id, weights) values ($1, $2, $3::jsonb)
+         on conflict (user_id, exercise_id) do update set weights = excluded.weights, deleted_at = null`,
+        [user, BENCH, weights],
+      )
+    await as(A, async () => {
+      await upsert(A, '{"triceps": 1}')
+      await upsert(A, '{"triceps": 1, "chestLower": 0.5}')
+      await expect(upsert(B, '{"abs": 1}')).rejects.toThrow(/row-level security/)
+      const mine = await db.query<{ weights: Record<string, number> }>(`select weights from public.exercise_muscles`)
+      expect(mine.rows).toEqual([{ weights: { triceps: 1, chestLower: 0.5 } }])
+    })
+    await as(B, async () => {
+      const seen = await db.query(`select * from public.exercise_muscles`)
+      expect(seen.rows).toHaveLength(0)
+      const touched = await db.query(`update public.exercise_muscles set weights = '{}' where user_id = $1`, [A])
+      expect(touched.affectedRows).toBe(0)
     })
   })
 })

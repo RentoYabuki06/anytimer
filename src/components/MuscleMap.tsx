@@ -1,6 +1,8 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { diffDays, monthStart, weekStart, type Ymd } from '../lib/date'
 import { FULL_SETS_PER_WEEK, fullScale, MUSCLES, muscleSets, type MuscleId } from '../lib/muscles'
+import { useMuscleOverrides } from '../app/context'
+import { ExerciseMuscleManager } from './MuscleEditor'
 import { Card, Segmented } from './ui'
 
 const BodyModel = lazy(() => import('./BodyModel'))
@@ -21,10 +23,15 @@ export function MuscleMap({
 }) {
   const [period, setPeriod] = useState<Period>('week')
   const [selected, setSelected] = useState<MuscleId | null>(null)
+  const [managing, setManaging] = useState(false)
+  const overrides = useMuscleOverrides()
 
   const from = period === 'week' ? weekStart(today) : monthStart(today)
   const scale = fullScale(diffDays(today, from) + 1)
-  const totals = useMemo(() => muscleSets(sets, exercises, from, today), [sets, exercises, from, today])
+  const totals = useMemo(
+    () => muscleSets(sets, exercises, from, today, overrides),
+    [sets, exercises, from, today, overrides],
+  )
   const levels = useMemo(
     () => Object.fromEntries(MUSCLES.map((m) => [m.id, totals[m.id] / scale])) as Record<MuscleId, number>,
     [totals, scale],
@@ -37,7 +44,12 @@ export function MuscleMap({
 
   return (
     <Card>
-      <h2 className="font-bold">鍛えた部位</h2>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-bold">鍛えた部位</h2>
+        <button type="button" className="min-h-8 shrink-0 text-sm text-accent" onClick={() => setManaging(true)}>
+          種目との紐付け
+        </button>
+      </div>
       <p className="pb-2 text-xs text-muted">
         赤が濃いほどセット数が多い。主に使う筋肉は 1 セット、補助で使う筋肉は 0.5 セットと数える。
       </p>
@@ -129,6 +141,7 @@ export function MuscleMap({
         模型: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0
         International（形状を簡略化し、収録のない広背筋と腹直筋は周囲の形状から補って使用）
       </p>
+      {managing && <ExerciseMuscleManager onClose={() => setManaging(false)} />}
     </Card>
   )
 }

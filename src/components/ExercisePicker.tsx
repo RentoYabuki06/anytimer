@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useApp, useExercises } from '../app/context'
-import { addExercise, type ExerciseRow, type SetRow } from '../db'
+import { addExercise, saveMuscleOverride, type ExerciseRow, type SetRow } from '../db'
 import { BODY_PARTS } from '../db/presets'
+import { searchDictionary, sourceLabel, suggestMuscles } from '../lib/muscleDictionary'
+import { describeWeights, sameWeights, type Weights } from '../lib/muscles'
+import { MuscleChips } from './MuscleEditor'
 import { Button, Sheet } from './ui'
 
 const RECENT_COUNT = 6
@@ -18,7 +21,11 @@ export function ExercisePicker({
   const { db, userId } = useApp()
   const exercises = useExercises()
   const [query, setQuery] = useState('')
-  const [bodyPart, setBodyPart] = useState(BODY_PARTS[0])
+  /** 新しい種目の部位。null なら辞書の候補（なければ先頭の部位）を使う */
+  const [chosenPart, setChosenPart] = useState<string | null>(null)
+  /** 新しい種目の筋肉。null なら候補のまま */
+  const [chosenMuscles, setChosenMuscles] = useState<Weights | null>(null)
+  const [editingMuscles, setEditingMuscles] = useState(false)
 
   /** 種目ごとの、最後に記録した時刻 */
   const lastUsed = useMemo(() => {
@@ -44,8 +51,26 @@ export function ExercisePicker({
 
   const canCreate = q.length > 0 && q.length <= 40 && !exercises.some((e) => e.name === q)
 
+  // 新しい種目の候補: 辞書に名前があれば部位もそこから決め、筋肉の紐付けを出す
+  const fromName = suggestMuscles({ name: q, bodyPart: '' })
+  const bodyPart = chosenPart ?? (fromName.source.kind === 'dictionary' ? fromName.source.bodyPart : BODY_PARTS[0])
+  const suggestion = suggestMuscles({ name: q, bodyPart })
+  const muscles = chosenMuscles ?? suggestion.weights
+  /** 入力中の名前に近い、辞書の種目（まだ登録していないもの） */
+  const similar = canCreate
+    ? searchDictionary(q).filter((entry) => entry.name !== q && !exercises.some((e) => e.name === entry.name))
+    : []
+
+  const changeQuery = (value: string) => {
+    setQuery(value)
+    setChosenPart(null)
+    setChosenMuscles(null)
+    setEditingMuscles(false)
+  }
+
   const create = async () => {
     const id = await addExercise(db, userId, { name: q, bodyPart })
+    if (!sameWeights(muscles, suggestion.weights)) await saveMuscleOverride(db, id, muscles)
     onPick(id)
   }
 
@@ -69,7 +94,7 @@ export function ExercisePicker({
         placeholder="検索、または新しい種目名"
         className="mb-2 min-h-12 w-full rounded-xl bg-surface-2 px-4 outline-none"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => changeQuery(e.target.value)}
       />
 
       {canCreate && (
@@ -80,7 +105,7 @@ export function ExercisePicker({
               aria-label="部位"
               className="min-h-12 flex-1 rounded-xl bg-surface-2 px-3"
               value={bodyPart}
-              onChange={(e) => setBodyPart(e.target.value)}
+              onChange={(e) => setChosenPart(e.target.value)}
             >
               {BODY_PARTS.map((p) => (
                 <option key={p}>{p}</option>
@@ -90,6 +115,44 @@ export function ExercisePicker({
               追加
             </Button>
           </div>
+
+          <div className="pt-3 text-sm">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs text-muted">使う筋肉（{sourceLabel(suggestion.source, bodyPart)}）</span>
+              <button
+                type="button"
+                className="min-h-8 shrink-0 text-sm text-accent"
+                onClick={() => setEditingMuscles(!editingMuscles)}
+              >
+                {editingMuscles ? '閉じる' : '変える'}
+              </button>
+            </div>
+            {editingMuscles ? (
+              <div className="pt-2">
+                <MuscleChips weights={muscles} onChange={setChosenMuscles} />
+              </div>
+            ) : (
+              <p>{describeWeights(muscles)}</p>
+            )}
+          </div>
+
+          {similar.length > 0 && (
+            <div className="pt-3">
+              <p className="text-xs text-muted">もしかして（タップで名前を入れ替え）</p>
+              <div className="flex flex-wrap gap-1.5 pt-1.5">
+                {similar.map((entry) => (
+                  <button
+                    key={entry.name}
+                    type="button"
+                    className="min-h-9 rounded-full border border-border px-3 text-sm active:bg-surface-2"
+                    onClick={() => changeQuery(entry.name)}
+                  >
+                    {entry.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
