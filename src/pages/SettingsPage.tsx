@@ -1,7 +1,9 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { useApp, usePendingCount, useProfile, useSyncState } from '../app/context'
+import { useApp, usePendingCount, useProfile, useSyncState, useToday } from '../app/context'
 import { Button, Card, PageTitle } from '../components/ui'
 import { saveProfile } from '../db'
+import { clearMockData, MOCK_ID_PREFIX, seedMockData } from '../db/seed'
 import { supabase } from '../lib/supabase'
 
 const GOALS = [1, 2, 3, 4, 5, 6, 7]
@@ -11,6 +13,8 @@ export function SettingsPage() {
   const profile = useProfile()
   const syncState = useSyncState()
   const pending = usePendingCount()
+  const todayYmd = useToday()
+  const mockCount = useLiveQuery(() => db.sets.where('id').startsWith(MOCK_ID_PREFIX).count(), [db]) ?? 0
   /** 表示名の編集中の文字列。null なら保存済みの名前を出す */
   const [draftName, setDraftName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -115,6 +119,26 @@ export function SettingsPage() {
             Supabase が未設定のため、記録はこの端末の中だけに保存されています。README
             の手順で接続先を設定すると、ログインと同期、ランキングが使えるようになります。
           </p>
+          <h3 className="pt-4 font-bold">モックデータ</h3>
+          <p className="py-2 text-sm text-muted">
+            画面の確認用に、今日までの 20 週間ぶんの記録を入れます。自分で入力した記録はそのまま残ります。
+            {mockCount > 0 && (
+              <>
+                <br />
+                いま入っているモックの記録: <span className="tabular text-text">{mockCount}</span> セット
+              </>
+            )}
+          </p>
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={() => seedMockData(db, todayYmd)}>
+              {mockCount > 0 ? '入れ直す' : 'モックデータを入れる'}
+            </Button>
+            {mockCount > 0 && (
+              <Button variant="danger" onClick={() => clearMockData(db)}>
+                モックを消す
+              </Button>
+            )}
+          </div>
         </Card>
       )}
 
