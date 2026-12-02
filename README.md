@@ -24,45 +24,13 @@
 
 ## 構成
 
-```mermaid
-flowchart LR
-  subgraph device["利用者の端末（ブラウザ / PWA）"]
-    direction TB
-    ui["画面（React）<br>ホーム・記録・成長・ランキング・設定"]
-    metrics["指標の計算<br>src/lib/metrics.ts"]
-    dexie[("端末内 DB（Dexie / IndexedDB）<br>sets・exercises・muscleOverrides")]
-    sync["同期<br>src/sync/sync.ts"]
-    sw["Service Worker<br>アプリ本体と人体模型を保存"]
-    ui -- "記録を書く（即座に終わる）" --> dexie
-    dexie -- "自分の記録を読む" --> metrics --> ui
-    dexie -- "未送信（dirty）の行" --> sync
-    sync -- "新しい自分の行を取り込む" --> dexie
-  end
-
-  subgraph cf["Cloudflare Workers（静的配信）"]
-    assets["dist/<br>HTML・JS・人体模型のデータ"]
-  end
-
-  subgraph sb["Supabase"]
-    direction TB
-    auth["Auth（Google ログイン）"]
-    pg[("Postgres + RLS<br>sets・exercises・exercise_muscles<br>profiles・groups・group_members")]
-    rpc["関数<br>group_daily_stats<br>create_group・join_group"]
-    rpc --> pg
-  end
-
-  google["Google OAuth"]
-
-  assets -- "初回の読み込み・更新" --> sw
-  sync <-->|"送る / 取り込む"| pg
-  ui -- "ランキングを開いたとき<br>友人の日別の集計を取得" --> rpc
-  ui -- "ログイン" --> auth
-  auth <--> google
-```
+<p align="center">
+  <img src="docs/images/architecture.svg" alt="構成図: Cloudflare Workers がアプリを配信し、アプリは記録を端末内 DB に保存して Supabase と同期する。ランキングは Supabase から友人の集計を取得し、ログインは Supabase Auth 経由の Google ログイン" width="100%">
+</p>
 
 - 自分の記録は端末内 DB が正本で、ホーム・記録・成長の画面は端末内 DB だけを読む。だから圏外でも動く。
 - サーバーと話すのは、同期（自分の行の送受信）、ランキング（グループの操作と友人の集計の取得）、ログインと表示名の設定。
-- Supabase の接続先が未設定なら、図の右側（Supabase と Google）を使わないローカルモードで動く。
+- Supabase の接続先が未設定なら、図の破線の部分（Supabase と Google ログイン）を使わないローカルモードで動く。
 
 | 層 | 採用 |
 |---|---|

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 590" width="1400" height="590" role="img" aria-labelledby="t d">
+  <title id="t">anytimer の構成図</title>
+  <desc id="d">Cloudflare Workers がアプリを配信する。アプリ（PWA）は記録をまず端末内 DB に保存し、Supabase のデータベースと同期する。ランキングを開いたときは Supabase から友人の集計を取得する。ログインは Supabase Auth 経由の Google ログイン。</desc>
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#eef2f7"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+      <path d="M1 1.5 11 6 1 10.5z" fill="#64748b"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Segoe UI", sans-serif; }
+      .title { font-size: 21px; font-weight: 700; fill: #0f172a; }
+      .sub { font-size: 14px; fill: #64748b; }
+      .label { font-size: 14px; font-weight: 700; fill: #334155; text-anchor: middle; }
+      .note { font-size: 12px; fill: #64748b; text-anchor: middle; }
+      .cap { font-size: 12.5px; font-weight: 700; fill: #94a3b8; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; fill: #1e293b; }
+      .rowr { font-size: 13px; fill: #64748b; text-anchor: end; }
+      .chip { font-size: 13.5px; font-weight: 700; fill: #15803d; text-anchor: middle; }
+      .legend { font-size: 13px; fill: #64748b; }
+      .card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1.5; }
+      .row { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.5; }
+      .line { stroke: #64748b; stroke-width: 2.5; fill: none; }
+      .dash { stroke-dasharray: 8 7; }
+    </style>
+  </defs>
+
+  <rect x="20" y="20" width="1360" height="550" rx="28" fill="url(#panel)" stroke="#e2e8f0"/>
+
+  <!-- Cloudflare Workers -->
+  <g filter="url(#shadow)"><rect class="card" x="60" y="80" width="320" height="130" rx="20"/></g>
+  <rect x="84" y="113" width="64" height="64" rx="16" fill="#fff1e6"/>
+  <path d="M103 157h27a8.5 8.5 0 0 0 1.2-16.9 12.5 12.5 0 0 0-23.7-3.4A10.3 10.3 0 0 0 103 157z" fill="#f6821f"/>
+  <text class="title" x="164" y="132">Cloudflare Workers</text>
+  <text class="sub" x="164" y="158">静的配信</text>
+  <text class="sub" x="164" y="179">HTML・JS・人体模型のデータ</text>
+
+  <!-- Google ログイン -->
+  <g filter="url(#shadow)"><rect class="card" x="60" y="330" width="320" height="130" rx="20"/></g>
+  <rect x="84" y="363" width="64" height="64" rx="16" fill="#eaf1fe"/>
+  <path d="M129.5 396.500c0-1.100-.100-2.200-.300-3.200H116v6.100h7.600a6.500 6.500 0 0 1-2.800 4.300v3.900h4.900c2.700-2.500 3.800-6.500 3.800-11.100z" fill="#4285f4"/>
+  <path d="M116 410c3.800 0 7-1.300 9.300-3.400l-4.500-3.500c-1.300.800-2.900 1.300-4.800 1.300-3.700 0-6.800-2.500-7.900-5.800h-4.700v3.600A14 14 0 0 0 116 410z" fill="#34a853"/>
+  <path d="M108.100 398.600a8.400 8.400 0 0 1 0-5.300v-3.600h-4.700a14 14 0 0 0 0 12.500l4.700-3.600z" fill="#fbbc05"/>
+  <path d="M116 387.500c2.100 0 3.900.700 5.400 2.100l4-4A14 14 0 0 0 103.400 389.700l4.700 3.600c1.100-3.300 4.200-5.800 7.900-5.800z" fill="#ea4335"/>
+  <text class="title" x="164" y="382">Google ログイン</text>
+  <text class="sub" x="164" y="408">Supabase Auth 経由</text>
+  <text class="sub" x="164" y="429">友人どうしを見分ける</text>
+
+  <!-- anytimer (PWA) -->
+  <g filter="url(#shadow)"><rect x="540" y="70" width="320" height="400" rx="20" fill="#ffffff" stroke="#0f172a" stroke-width="2.5"/></g>
+  <rect x="564" y="94" width="64" height="64" rx="16" fill="#0e0e0f"/>
+  <g transform="translate(578 108) scale(1.5)" fill="none" stroke="#3b8eea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 12h16M7 8v8M17 8v8M2.5 10v4M21.5 10v4"/>
+  </g>
+  <text class="title" x="644" y="113">anytimer（PWA）</text>
+  <text class="sub" x="644" y="139">React + Vite</text>
+  <text class="sub" x="644" y="160">スマホのブラウザで動く</text>
+
+  <text class="cap" x="566" y="204">端末内 DB（IndexedDB）</text>
+  <rect class="row" x="564" y="216" width="272" height="44" rx="10"/>
+  <text class="mono" x="582" y="243">sets</text><text class="rowr" x="818" y="243">記録</text>
+  <rect class="row" x="564" y="268" width="272" height="44" rx="10"/>
+  <text class="mono" x="582" y="295">exercises</text><text class="rowr" x="818" y="295">種目</text>
+  <rect class="row" x="564" y="320" width="272" height="44" rx="10"/>
+  <text class="mono" x="582" y="347">muscleOverrides</text><text class="rowr" x="818" y="347">筋肉の紐付け</text>
+  <rect x="564" y="398" width="272" height="48" rx="10" fill="#e8f7ee" stroke="#86d9a8" stroke-width="1.5"/>
+  <text class="chip" x="700" y="427">記録はまず端末に保存（圏外でも動く）</text>
+
+  <!-- Supabase -->
+  <g filter="url(#shadow)"><rect x="1020" y="70" width="320" height="400" rx="20" fill="#ffffff" stroke="#6fd3a0" stroke-width="2.5"/></g>
+  <rect x="1044" y="94" width="64" height="64" rx="16" fill="#e6f7ee"/>
+  <path d="M1080 106 1062 130h13l-3 16 18-24h-13z" fill="#3ecf8e" stroke="#3ecf8e" stroke-width="3" stroke-linejoin="round"/>
+  <text class="title" x="1124" y="122">Supabase</text>
+  <text class="sub" x="1124" y="148">データベース（PostgreSQL）</text>
+
+  <rect class="row" x="1044" y="182" width="272" height="44" rx="10"/>
+  <text class="mono" x="1062" y="209">sets</text><text class="rowr" x="1298" y="209">記録</text>
+  <rect class="row" x="1044" y="234" width="272" height="44" rx="10"/>
+  <text class="mono" x="1062" y="261">exercises</text><text class="rowr" x="1298" y="261">種目</text>
+  <rect class="row" x="1044" y="286" width="272" height="44" rx="10"/>
+  <text class="mono" x="1062" y="313">exercise_muscles</text><text class="rowr" x="1298" y="313">筋肉の紐付け</text>
+  <rect class="row" x="1044" y="338" width="272" height="44" rx="10"/>
+  <text class="mono" x="1062" y="365">groups</text><text class="rowr" x="1298" y="365">グループ</text>
+  <rect x="1044" y="398" width="272" height="48" rx="10" fill="#e8f7ee" stroke="#86d9a8" stroke-width="1.5"/>
+  <text class="chip" x="1180" y="427">読めるのは本人と同じグループだけ</text>
+
+  <!-- 矢印 -->
+  <text class="label" x="460" y="128">アプリを配信</text>
+  <path class="line" d="M392 145H528" marker-end="url(#arrow)"/>
+
+  <text class="label" x="460" y="378">ログイン</text>
+  <path class="line dash" d="M528 395H392" marker-end="url(#arrow)"/>
+
+  <text class="label" x="940" y="221">記録を同期</text>
+  <path class="line dash" d="M872 238H1008" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text class="note" x="940" y="262">圏外なら復帰後に送る</text>
+
+  <text class="label" x="940" y="325">友人の集計を取得</text>
+  <path class="line dash" d="M872 342H1008" marker-end="url(#arrow)"/>
+  <text class="note" x="940" y="366">ランキングを開いたとき</text>
+
+  <!-- 凡例 -->
+  <path class="line" d="M62 528H112"/>
+  <text class="legend" x="124" y="533">ローカルモードでも使う</text>
+  <path class="line dash" d="M300 528H350"/>
+  <text class="legend" x="362" y="533">Supabase を設定したとき</text>
+</svg>
