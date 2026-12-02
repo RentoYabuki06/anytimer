@@ -11,6 +11,7 @@ import {
   YAxis,
 } from 'recharts'
 import { useAllSets, useExercises, useProfile, useToday } from '../app/context'
+import { MuscleMap } from '../components/MuscleMap'
 import { Card, PageTitle, Segmented } from '../components/ui'
 import { addDays, formatDay, formatShort, monthStart, weekStart, type Ymd } from '../lib/date'
 import {
@@ -115,6 +116,8 @@ export function GrowthPage() {
           unit="kg"
         />
       </div>
+
+      <MuscleMap sets={sets} exercises={exercises} today={todayYmd} />
 
       <Card>
         <h2 className="font-bold">推定 1RM の推移</h2>
