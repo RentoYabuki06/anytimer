@@ -206,7 +206,7 @@ export function LogPage() {
         )}
       </div>
 
-      <div className="sticky bottom-20 pt-4">
+      <div className="sticky bottom-2 pt-4">
         <Button
           variant={groups.length === 0 ? 'primary' : 'secondary'}
           className="w-full shadow-lg"

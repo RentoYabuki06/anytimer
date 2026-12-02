@@ -1,4 +1,5 @@
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppProvider } from './app/AppProvider'
 import { useApp, usePendingCount } from './app/context'
 import { GrowthPage } from './pages/GrowthPage'
@@ -19,7 +20,7 @@ function TabBar() {
   const { mode } = useApp()
   const pending = usePendingCount()
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+    <nav className="z-10 shrink-0 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
       <div className="mx-auto flex max-w-md">
         {TABS.map((tab) => (
           <NavLink
@@ -58,11 +59,22 @@ function TabBar() {
   )
 }
 
-export default function App() {
+/**
+ * 画面の枠。ページ全体ではなく中身の領域だけをスクロールさせ、タブバーはその外に置く。
+ * こうすると、スクロールやブラウザのツールバーの伸び縮みでタブバーが動かない。
+ */
+function Shell() {
+  const { pathname } = useLocation()
+  const scroller = useRef<HTMLElement>(null)
+  // タブを切り替えたら、いちばん上から見せる
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0)
+  }, [pathname])
+
   return (
-    <AppProvider>
-      <BrowserRouter>
-        <main className="mx-auto max-w-md px-3 pb-28 pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <div className="flex h-dvh flex-col">
+      <main ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mx-auto max-w-md px-3 pb-6 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/log" element={<LogPage />} />
@@ -71,8 +83,18 @@ export default function App() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </main>
-        <TabBar />
+        </div>
+      </main>
+      <TabBar />
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <BrowserRouter>
+        <Shell />
       </BrowserRouter>
     </AppProvider>
   )
