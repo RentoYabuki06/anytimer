@@ -2,12 +2,14 @@ import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-do
 import { AppProvider } from './app/AppProvider'
 import { useApp, usePendingCount } from './app/context'
 import { GrowthPage } from './pages/GrowthPage'
+import { HomePage } from './pages/HomePage'
 import { LogPage } from './pages/LogPage'
 import { RankingPage } from './pages/RankingPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 const TABS = [
-  { to: '/', label: '記録', icon: 'M4 12h16M7 8v8M17 8v8M2.5 10v4M21.5 10v4' },
+  { to: '/', label: 'ホーム', icon: 'M4 11l8-7 8 7M6 10v10h4v-6h4v6h4V10' },
+  { to: '/log', label: '記録', icon: 'M4 12h16M7 8v8M17 8v8M2.5 10v4M21.5 10v4' },
   { to: '/growth', label: '成長', icon: 'M3 17l5-5 4 3 8-9M15 6h5v5' },
   { to: '/ranking', label: 'ランキング', icon: 'M4 20V11h5v9M9.5 20V5h5v15M15 20v-6h5v6' },
   { to: '/settings', label: '設定', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' },
@@ -62,7 +64,8 @@ export default function App() {
       <BrowserRouter>
         <main className="mx-auto max-w-md px-3 pb-28 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <Routes>
-            <Route path="/" element={<LogPage />} />
+            <Route path="/" element={<HomePage />} />
+            <Route path="/log" element={<LogPage />} />
             <Route path="/growth" element={<GrowthPage />} />
             <Route path="/ranking" element={<RankingPage />} />
             <Route path="/settings" element={<SettingsPage />} />

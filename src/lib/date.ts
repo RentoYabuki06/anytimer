@@ -44,6 +44,18 @@ export function monthStart(ymd: Ymd): Ymd {
   return `${ymd.slice(0, 7)}-01`
 }
 
+/** 月の初日（'YYYY-MM-01'）を n か月ずらす */
+export function addMonths(firstOfMonth: Ymd, n: number): Ymd {
+  const [y, m] = firstOfMonth.split('-').map(Number)
+  return fromUtc(Date.UTC(y, m - 1 + n, 1))
+}
+
+/** 例: 2026年12月 */
+export function formatMonth(ymd: Ymd): string {
+  const [y, m] = ymd.split('-').map(Number)
+  return `${y}年${m}月`
+}
+
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
 
 /** 例: 12/2（水） */

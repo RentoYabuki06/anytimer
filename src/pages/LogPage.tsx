@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAllSets, useApp, useExercises, useToday } from '../app/context'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { Button, Card, Sheet, Stepper } from '../components/ui'
@@ -21,7 +22,12 @@ function bestE1rm(sets: SetRow[]): number {
 export function LogPage() {
   const { db } = useApp()
   const todayYmd = useToday()
-  const [date, setDate] = useState<Ymd>(todayYmd)
+  // ホームのカレンダーから来たときは、選ばれていた日（/log?date=YYYY-MM-DD）を開く
+  const [params] = useSearchParams()
+  const [date, setDate] = useState<Ymd>(() => {
+    const requested = params.get('date')
+    return requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayYmd ? requested : todayYmd
+  })
   const allSets = useAllSets()
   const exercises = useExercises()
   const [picking, setPicking] = useState(false)
