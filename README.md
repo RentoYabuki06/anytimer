@@ -1,0 +1,112 @@
+# anytimer
+
+友人と競える筋トレ記録アプリ（PWA）。
+
+- **記録**: 種目を選ぶと前回の重量・回数が入った状態で開く。同じ内容のセットはワンタップで追加
+- **成長**: 推定 1RM の推移、週ごとの総挙上量、トレーニングした日のカレンダー
+- **ランキング**: グループ内で、推定 1RM の伸び率・継続・回数・総挙上量を比べる
+- **オフライン対応**: 記録は端末に先に保存し、電波が戻ったときにサーバーへ送る
+
+## 構成
+
+| 層 | 採用 |
+|---|---|
+| フロント | React + Vite + TypeScript、Tailwind CSS、Recharts |
+| PWA | vite-plugin-pwa |
+| 端末内保存 | Dexie（IndexedDB） |
+| 認証・DB | Supabase（Google ログイン、Postgres、RLS） |
+| ホスティング | Cloudflare Pages |
+
+## 手元で動かす
+
+```bash
+npm install
+npm run dev
+```
+
+`.env.local` がなければ**ローカルモード**で起動する。ログインなしで記録と成長の画面を試せる（記録はそのブラウザの中だけに保存され、ランキングは使えない）。
+
+```bash
+npm test        # 指標・同期・SQL（権限と集計）のテスト
+npm run build   # 型チェックと本番ビルド
+npm run lint
+```
+
+## 本番のセットアップ
+
+### 1. Supabase
+
+1. <https://supabase.com> でプロジェクトを作る（リージョンは Tokyo が近い）。
+2. SQL Editor に [supabase/migrations/0001_init.sql](supabase/migrations/0001_init.sql) の中身を貼り付けて実行する。
+3. Project Settings → API の **Project URL** と **anon public key** を控える。
+4. `.env.example` を `.env.local` にコピーし、控えた 2 つの値を入れる。
+
+### 2. Google ログイン
+
+1. [Google Cloud Console](https://console.cloud.google.com/) でプロジェクトを作り、OAuth 同意画面を「外部」で設定する。
+2. 認証情報 → OAuth クライアント ID を「ウェブ アプリケーション」で作る。
+   - 承認済みのリダイレクト URI: `https://<プロジェクトの ref>.supabase.co/auth/v1/callback`
+3. Supabase の Authentication → Providers → Google を有効にし、クライアント ID とシークレットを入れる。
+4. Supabase の Authentication → URL Configuration を設定する。
+   - Site URL: 本番の URL（例: `https://anytimer.pages.dev`）
+   - Redirect URLs: `http://localhost:5173` を追加（手元での開発用）
+
+OAuth 同意画面が「テスト」状態のあいだは、テストユーザーに登録した Google アカウントしかログインできない。友人のアドレスを登録するか、アプリを「公開」に切り替える。
+
+### 3. Cloudflare Pages
+
+1. このリポジトリを GitHub に push する。
+2. Cloudflare のダッシュボードで Pages のプロジェクトを作り、GitHub のリポジトリを接続する。
+   - ビルドコマンド: `npm run build`
+   - 出力ディレクトリ: `dist`
+   - 環境変数: `VITE_SUPABASE_URL` と `VITE_SUPABASE_ANON_KEY`
+3. デプロイ後の URL を、手順 2-4 の Site URL に入れる。
+
+存在しないパスには `index.html` が返るので、`/ranking` などを直接開いても動く（Pages は `404.html` がなければ SPA として扱う）。
+
+### 4. 友人を招待する
+
+ランキングのタブでグループを作り、「招待リンクを送る」で共有する。受け取った人がリンクを開いてログインすると、招待コードが入った状態で参加画面が出る。
+
+## 無料枠で気をつけること（2026 年 12 月時点）
+
+- **Supabase**: 無料プロジェクトは 1 週間使われないと一時停止する（ダッシュボードから再開できる）。アプリからのリクエストも利用に数えられるので、誰かが週 1 回開いていれば止まらない。データベースは 1 プロジェクト 500 MB まで、無料プロジェクトは 2 つまで。
+- **Cloudflare Pages**: 静的ファイルの配信は無制限。ビルドは月 500 回まで。
+
+条件は変わることがあるので、[Supabase の料金ページ](https://supabase.com/pricing) と [Cloudflare Pages の制限](https://developers.cloudflare.com/pages/platform/limits/) で確認すること。
+
+## 指標の定義
+
+| 指標 | 定義 |
+|---|---|
+| 推定 1RM | Epley 式 `重量 × (1 + 回数 / 30)`。1 回なら重量そのもの。13 回以上と自重（0 kg）は対象外 |
+| 伸び率 | 直近 30 日の最高推定 1RM ÷ その前の 30 日の最高値 − 1 |
+| 継続 | 週の目標回数（設定で変更。既定 3 回）を連続で達成した週数。週は月曜始まり。今週は未達成でも途切れた扱いにしない |
+| 回数 | 期間内でセットを 1 つ以上記録した日の数 |
+| 総挙上量 | 期間内の `重量 × 回数` の合計 |
+
+計算は [src/lib/metrics.ts](src/lib/metrics.ts) にある。ランキングは、サーバーの関数 `group_daily_stats` が返す日別の集計を、同じ関数で計算する。推定 1RM の式だけは SQL 側にもあるので、変えるときは両方を直す。
+
+## データの流れ
+
+- 自分の記録は端末内の DB が正本。書き込みは即座に終わり、未送信の印（`dirty`）が付く。
+- 同期は、未送信の行をサーバーへ送ったあと、前回より新しい自分の行を取り込む。起動時、オンライン復帰時、画面に戻ったとき、記録の 1.5 秒後に走る。
+- 削除は `deleted_at` を入れるだけで、行は残す（別の端末に削除を伝えるため）。
+- 友人の記録は端末に溜めず、ランキングを開いたときに取得する。
+- 誰が何を読み書きできるかは、Postgres の行レベル権限（RLS）で決めている。読めるのは本人と同じグループの人、書けるのは本人だけ。[supabase/schema.test.ts](supabase/schema.test.ts) で確かめている。
+
+## ディレクトリ
+
+```
+src/
+  app/         ログイン状態・端末内 DB・同期の用意
+  components/  共通の部品（ボタン、シート、数値入力、種目の選択）
+  db/          端末内 DB の定義と書き込み、プリセット種目
+  lib/         日付と指標の計算、Supabase の接続
+  pages/       記録 / 成長 / ランキング / 設定 / ログイン
+  sync/        サーバーとの同期
+supabase/
+  migrations/  テーブル、権限、関数、プリセット種目
+scripts/
+  gen-icons.mjs  PWA のアイコンを作り直す
+```
