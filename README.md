@@ -91,7 +91,16 @@ npm run deploy       # ビルドして dist を公開する
 | 総挙上量 | 期間内の `重量 × 回数` の合計 |
 | 部位ごとのセット数 | 種目ごとに、主に使う筋肉を 1 セット、補助で使う筋肉を 0.5 セットと数える。自分で追加した種目は部位からおおまかに割り当てる。色と棒は週あたり 20 セットで最大（アプリ側で決めた目安） |
 
-計算は [src/lib/metrics.ts](src/lib/metrics.ts) にある。種目と筋肉の対応は [src/lib/muscles.ts](src/lib/muscles.ts) にある。ランキングは、サーバーの関数 `group_daily_stats` が返す日別の集計を、同じ関数で計算する。推定 1RM の式だけは SQL 側にもあるので、変えるときは両方を直す。
+計算は [src/lib/metrics.ts](src/lib/metrics.ts) にある。種目と筋肉の対応は [src/lib/muscles.ts](src/lib/muscles.ts) にある。
+
+## 人体模型のデータ
+
+成長タブの人体模型（`public/model/`）は、[BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html) の形状を簡略化したもの。
+
+> BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
+
+- 作り直すときは、配布ページの `isa_BP3D_4.0_obj_99.zip` を展開し、`node scripts/build-body-model.mjs <展開したフォルダ>` を実行する。
+- 元データに広背筋と腹直筋が無いので、腹直筋は外腹斜筋のメッシュの正面（腱膜）を区画に分けて、広背筋は皮膚のメッシュの背中〜脇腹を内側に沈めて補っている。この 2 つは実物の形状ではない。ランキングは、サーバーの関数 `group_daily_stats` が返す日別の集計を、同じ関数で計算する。推定 1RM の式だけは SQL 側にもあるので、変えるときは両方を直す。
 
 ## データの流れ
 
@@ -114,5 +123,6 @@ src/
 supabase/
   migrations/  テーブル、権限、関数、プリセット種目
 scripts/
-  gen-icons.mjs  PWA のアイコンを作り直す
+  gen-icons.mjs         PWA のアイコンを作り直す
+  build-body-model.mjs  人体模型のデータを作り直す
 ```

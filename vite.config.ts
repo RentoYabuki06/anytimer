@@ -10,6 +10,16 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      workbox: {
+        // 人体模型のデータは大きいので、初回に開いたときに保存し、以後は圏外でも使えるようにする
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/model/'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'body-model' },
+          },
+        ],
+      },
       manifest: {
         name: 'anytimer',
         short_name: 'anytimer',

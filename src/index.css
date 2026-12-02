@@ -13,6 +13,7 @@
   --button-text: #ffffff;
   --danger: #c93434;
   --good: #008a17;
+  --muscle: #d8321f; /* 人体模型と、部位ごとのセット数の棒 */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -28,6 +29,7 @@
     --button-text: #0b0b0c;
     --danger: #eb6263;
     --good: #0aac23;
+    --muscle: #ff4a2e;
   }
 }
 
@@ -43,6 +45,7 @@
   --color-button-text: var(--button-text);
   --color-danger: var(--danger);
   --color-good: var(--good);
+  --color-muscle: var(--muscle);
 }
 
 html,

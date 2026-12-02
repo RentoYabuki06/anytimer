@@ -39,7 +39,7 @@ export function MuscleMap({
     <Card>
       <h2 className="font-bold">鍛えた部位</h2>
       <p className="pb-2 text-xs text-muted">
-        色が濃いほどセット数が多い。主に使う筋肉は 1 セット、補助で使う筋肉は 0.5 セットと数える。
+        赤が濃いほどセット数が多い。主に使う筋肉は 1 セット、補助で使う筋肉は 0.5 セットと数える。
       </p>
       <Segmented
         label="期間"
@@ -51,7 +51,7 @@ export function MuscleMap({
         ]}
       />
 
-      <div className="h-[22rem]">
+      <div className="h-[26rem]">
         <Suspense fallback={<div className="grid h-full place-items-center text-sm text-muted">読み込み中…</div>}>
           <BodyModel levels={levels} selected={selected} onSelect={setSelected} />
         </Suspense>
@@ -86,7 +86,7 @@ export function MuscleMap({
                   <span className="truncate">{m.name}</span>
                   <span className="h-2 rounded-full bg-surface-2">
                     <span
-                      className="block h-2 rounded-full bg-accent"
+                      className="block h-2 rounded-full bg-muscle"
                       style={{ width: `${Math.min(100, (value / scale) * 100)}%` }}
                     />
                   </span>
@@ -124,6 +124,10 @@ export function MuscleMap({
 
       <p className="pt-3 text-xs text-muted">
         棒は、週あたり {FULL_SETS_PER_WEEK} セットで端まで伸びる（今月は経過した週の数に合わせる）。
+      </p>
+      <p className="pt-2 text-[0.6875rem] leading-snug text-muted">
+        模型: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0
+        International（形状を簡略化し、収録のない広背筋と腹直筋は周囲の形状から補って使用）
       </p>
     </Card>
   )
