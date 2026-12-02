@@ -8,7 +8,61 @@
 - **ランキング**: グループ内で、推定 1RM の伸び率・継続・回数・総挙上量を比べる
 - **オフライン対応**: 記録は端末に先に保存し、電波が戻ったときにサーバーへ送る
 
+## 画面
+
+<p align="center">
+  <img src="docs/images/demo.gif" alt="ホーム、記録、成長、ランキングの順に操作するデモ" width="300">
+</p>
+
+ホームで月の記録を見て、記録タブでワンタップでセットを足し、成長タブで人体模型を回して推定 1RM の推移を見て、ランキングで友人と比べる流れ。
+
+| ホーム | 記録 | 成長（鍛えた部位） | 成長（推移） | ランキング |
+|---|---|---|---|---|
+| <img src="docs/images/home.png" alt="ホーム: カレンダーと総挙上量、今日のメニュー"> | <img src="docs/images/log.png" alt="記録: 前回の内容とワンタップ追加のボタン"> | <img src="docs/images/growth-body.png" alt="成長: 鍛えた部位が赤く染まった人体模型"> | <img src="docs/images/growth-chart.png" alt="成長: 推定 1RM の推移と週ごとの総挙上量"> | <img src="docs/images/ranking.png" alt="ランキング: グループ内の順位"> |
+
+画像はローカルモードにモックデータを入れて撮ったもの（ランキングの友人は架空）。
+
 ## 構成
+
+```mermaid
+flowchart LR
+  subgraph device["利用者の端末（ブラウザ / PWA）"]
+    direction TB
+    ui["画面（React）<br>ホーム・記録・成長・ランキング・設定"]
+    metrics["指標の計算<br>src/lib/metrics.ts"]
+    dexie[("端末内 DB（Dexie / IndexedDB）<br>sets・exercises・muscleOverrides")]
+    sync["同期<br>src/sync/sync.ts"]
+    sw["Service Worker<br>アプリ本体と人体模型を保存"]
+    ui -- "記録を書く（即座に終わる）" --> dexie
+    dexie -- "自分の記録を読む" --> metrics --> ui
+    dexie -- "未送信（dirty）の行" --> sync
+    sync -- "新しい自分の行を取り込む" --> dexie
+  end
+
+  subgraph cf["Cloudflare Workers（静的配信）"]
+    assets["dist/<br>HTML・JS・人体模型のデータ"]
+  end
+
+  subgraph sb["Supabase"]
+    direction TB
+    auth["Auth（Google ログイン）"]
+    pg[("Postgres + RLS<br>sets・exercises・exercise_muscles<br>profiles・groups・group_members")]
+    rpc["関数<br>group_daily_stats<br>create_group・join_group"]
+    rpc --> pg
+  end
+
+  google["Google OAuth"]
+
+  assets -- "初回の読み込み・更新" --> sw
+  sync <-->|"送る / 取り込む"| pg
+  ui -- "ランキングを開いたとき<br>友人の日別の集計を取得" --> rpc
+  ui -- "ログイン" --> auth
+  auth <--> google
+```
+
+- 自分の記録は端末内 DB が正本で、ホーム・記録・成長の画面は端末内 DB だけを読む。だから圏外でも動く。
+- サーバーと話すのは、同期（自分の行の送受信）、ランキング（グループの操作と友人の集計の取得）、ログインと表示名の設定。
+- Supabase の接続先が未設定なら、図の右側（Supabase と Google）を使わないローカルモードで動く。
 
 | 層 | 採用 |
 |---|---|
