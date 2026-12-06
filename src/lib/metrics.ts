@@ -1,4 +1,4 @@
-import { addDays, weekStart, type Ymd } from './date'
+import { addDays, diffDays, weekStart, type Ymd } from './date'
 
 /** 推定 1RM の計算に使う回数の上限。これより多い回数は誤差が大きいので対象外にする */
 export const E1RM_MAX_REPS = 12
@@ -121,4 +121,112 @@ export function formatGrowth(rate: number | null): string {
 /** 例: 12345.6 → "12,346" */
 export function formatKg(value: number, digits = 0): string {
   return value.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+}
+
+// ---------------------------------------------------------------------------
+// 種目ごとの推移（種目の詳細画面）
+// ---------------------------------------------------------------------------
+
+export type ExerciseMetric = 'maxWeight' | 'e1rm' | 'bestSetVolume' | 'volume' | 'maxReps'
+
+export const EXERCISE_METRICS: { id: ExerciseMetric; label: string; unit: string; digits: number }[] = [
+  { id: 'maxWeight', label: '最重量', unit: 'kg', digits: 2 },
+  { id: 'e1rm', label: '推定 1RM', unit: 'kg', digits: 1 },
+  { id: 'bestSetVolume', label: 'ベストセット', unit: 'kg', digits: 0 },
+  { id: 'volume', label: '総ボリューム', unit: 'kg', digits: 0 },
+  { id: 'maxReps', label: '最高回数', unit: '回', digits: 0 },
+]
+
+/**
+ * 種目の、日ごとの値（日付の昇順）。
+ * 最重量・推定 1RM・ベストセット（1 セットの重量 × 回数）・最高回数はその日の最大、総ボリュームは合計。
+ * 値が出ない日（推定 1RM で 13 回以上だけの日、重量の指標で自重だけの日）は含めない。
+ */
+export function exerciseSeries(sets: Iterable<SetLike>, exerciseId: string, metric: ExerciseMetric): DayValue[] {
+  const byDay = new Map<Ymd, number>()
+  for (const s of sets) {
+    if (s.exerciseId !== exerciseId) continue
+    const value =
+      metric === 'maxWeight'
+        ? s.weightKg
+        : metric === 'e1rm'
+          ? (e1rm(s.weightKg, s.reps) ?? 0)
+          : metric === 'maxReps'
+            ? s.reps
+            : s.weightKg * s.reps
+    if (value <= 0) continue
+    const current = byDay.get(s.performedOn) ?? 0
+    byDay.set(s.performedOn, metric === 'volume' ? current + value : Math.max(current, value))
+  }
+  return sortByDate(byDay)
+}
+
+/** 最大値を最初に出した日。記録がなければ null */
+export function bestPoint(points: Iterable<DayValue>): DayValue | null {
+  let best: DayValue | null = null
+  for (const p of points) if (!best || p.value > best.value) best = p
+  return best
+}
+
+/** それまでの最大値を上回った日（最初の日は含めない） */
+export function recordDates(points: Iterable<DayValue>): Set<Ymd> {
+  const dates = new Set<Ymd>()
+  let best: number | null = null
+  for (const p of points) {
+    if (best !== null && p.value > best) dates.add(p.date)
+    if (best === null || p.value > best) best = p.value
+  }
+  return dates
+}
+
+export interface TrendSummary {
+  latest: DayValue
+  /** 前回のトレーニングとの差。前回がなければ null */
+  sincePrevious: number | null
+  best: DayValue
+  /** 直近 30 日の最高値 ÷ その前の 30 日の最高値 − 1 */
+  growth: number | null
+  /** 最小二乗法で求めた、直近 TREND_WINDOW_DAYS 日の 1 週間あたりの変化量。2 日ぶん以上の記録がなければ null */
+  perWeek: number | null
+}
+
+/** 傾きを求める期間の長さ（日） */
+export const TREND_WINDOW_DAYS = 90
+
+/** 推移の要約。記録がなければ null */
+export function summarizeTrend(points: DayValue[], todayYmd: Ymd): TrendSummary | null {
+  if (points.length === 0) return null
+  const latest = points[points.length - 1]
+  const previous = points[points.length - 2]
+
+  const from = addDays(todayYmd, -(TREND_WINDOW_DAYS - 1))
+  const recent = points.filter((p) => p.date >= from && p.date <= todayYmd)
+  let perWeek: number | null = null
+  if (recent.length >= 2) {
+    const xs = recent.map((p) => diffDays(p.date, from))
+    const meanX = xs.reduce((a, b) => a + b, 0) / xs.length
+    const meanY = recent.reduce((a, p) => a + p.value, 0) / recent.length
+    let sxy = 0
+    let sxx = 0
+    recent.forEach((p, i) => {
+      sxy += (xs[i] - meanX) * (p.value - meanY)
+      sxx += (xs[i] - meanX) ** 2
+    })
+    if (sxx > 0) perWeek = (sxy / sxx) * 7
+  }
+
+  return {
+    latest,
+    sincePrevious: previous ? latest.value - previous.value : null,
+    best: bestPoint(points)!,
+    growth: growthRate(points, todayYmd),
+    perWeek,
+  }
+}
+
+/** 例: 2.5 → "+2.5"、-1 → "−1"、0 → "±0" */
+export function formatDelta(value: number, digits = 1): string {
+  const rounded = Number(value.toFixed(digits))
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '±'
+  return `${sign}${formatKg(Math.abs(rounded), digits)}`
 }

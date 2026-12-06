@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { addDays, weekStart, weekday } from './date'
 import {
   bestE1rmByDay,
+  bestPoint,
   countDaysInRange,
   e1rm,
+  exerciseSeries,
+  formatDelta,
   formatGrowth,
   growthRate,
+  recordDates,
   sumInRange,
+  summarizeTrend,
   volumeByDay,
   weeklyStreak,
 } from './metrics'
@@ -127,5 +132,68 @@ describe('formatGrowth', () => {
     expect(formatGrowth(0.0523)).toBe('+5.2%')
     expect(formatGrowth(-0.1)).toBe('−10.0%')
     expect(formatGrowth(null)).toBe('—')
+  })
+})
+
+describe('種目ごとの推移', () => {
+  const set = (performedOn: string, weightKg: number, reps: number, exerciseId = 'a') => ({
+    exerciseId,
+    performedOn,
+    weightKg,
+    reps,
+  })
+  const sets = [
+    set('2026-11-01', 60, 10),
+    set('2026-11-01', 70, 5),
+    set('2026-11-08', 72.5, 5),
+    set('2026-11-08', 50, 20),
+    set('2026-11-08', 100, 1, 'b'),
+  ]
+
+  it('指標ごとに、日ごとの値を出す', () => {
+    expect(exerciseSeries(sets, 'a', 'maxWeight')).toEqual([
+      { date: '2026-11-01', value: 70 },
+      { date: '2026-11-08', value: 72.5 },
+    ])
+    expect(exerciseSeries(sets, 'a', 'bestSetVolume').map((p) => p.value)).toEqual([600, 1000])
+    expect(exerciseSeries(sets, 'a', 'volume').map((p) => p.value)).toEqual([950, 1362.5])
+    expect(exerciseSeries(sets, 'a', 'maxReps').map((p) => p.value)).toEqual([10, 20])
+    expect(exerciseSeries(sets, 'a', 'e1rm')).toEqual(bestE1rmByDay(sets, 'a'))
+  })
+
+  it('自重だけの日は、重量の指標に含めない', () => {
+    const bodyweight = [set('2026-11-01', 0, 12)]
+    expect(exerciseSeries(bodyweight, 'a', 'maxWeight')).toEqual([])
+    expect(exerciseSeries(bodyweight, 'a', 'volume')).toEqual([])
+    expect(exerciseSeries(bodyweight, 'a', 'maxReps')).toEqual([{ date: '2026-11-01', value: 12 }])
+  })
+
+  it('自己ベストは、最大値を最初に出した日', () => {
+    const points = [
+      { date: '2026-11-01', value: 70 },
+      { date: '2026-11-08', value: 75 },
+      { date: '2026-11-15', value: 75 },
+    ]
+    expect(bestPoint(points)).toEqual({ date: '2026-11-08', value: 75 })
+    expect(bestPoint([])).toBeNull()
+    expect([...recordDates(points)]).toEqual(['2026-11-08'])
+  })
+
+  it('推移を要約する', () => {
+    // 1 週間ごとに 2.5 kg ずつ伸びている
+    const points = [0, 1, 2, 3].map((i) => ({ date: addDays('2026-11-01', 7 * i), value: 70 + 2.5 * i }))
+    const summary = summarizeTrend(points, '2026-11-22')!
+    expect(summary.latest).toEqual({ date: '2026-11-22', value: 77.5 })
+    expect(summary.sincePrevious).toBe(2.5)
+    expect(summary.best.value).toBe(77.5)
+    expect(summary.perWeek).toBeCloseTo(2.5)
+    expect(summarizeTrend([], '2026-11-22')).toBeNull()
+    expect(summarizeTrend(points.slice(0, 1), '2026-11-22')?.perWeek).toBeNull()
+  })
+
+  it('差の書式', () => {
+    expect(formatDelta(2.5)).toBe('+2.5')
+    expect(formatDelta(-1)).toBe('−1')
+    expect(formatDelta(0.04)).toBe('±0')
   })
 })
