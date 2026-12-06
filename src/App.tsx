@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppProvider } from './app/AppProvider'
 import { useApp, usePendingCount } from './app/context'
+import { ExercisePage } from './pages/ExercisePage'
 import { GrowthPage } from './pages/GrowthPage'
 import { HomePage } from './pages/HomePage'
 import { LogPage } from './pages/LogPage'
@@ -79,6 +80,7 @@ function Shell() {
             <Route path="/" element={<HomePage />} />
             <Route path="/log" element={<LogPage />} />
             <Route path="/growth" element={<GrowthPage />} />
+            <Route path="/exercise/:id" element={<ExercisePage />} />
             <Route path="/ranking" element={<RankingPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

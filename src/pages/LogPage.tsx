@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAllSets, useApp, useExercises, useToday } from '../app/context'
+import { ExerciseIcon } from '../components/ExercisePhoto'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { Button, Card, Sheet, Stepper } from '../components/ui'
 import { addSet, copyDay, deleteSet, updateSet, type SetRow } from '../db'
@@ -22,18 +23,19 @@ function bestE1rm(sets: SetRow[]): number {
 export function LogPage() {
   const { db } = useApp()
   const todayYmd = useToday()
-  // ホームのカレンダーから来たときは、選ばれていた日（/log?date=YYYY-MM-DD）を開く
-  const [params] = useSearchParams()
-  const [date, setDate] = useState<Ymd>(() => {
-    const requested = params.get('date')
-    return requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayYmd ? requested : todayYmd
-  })
+  // 開いている日は URL（/log?date=YYYY-MM-DD）に持つ。ホームのカレンダーから来たときにその日を開き、
+  // 種目の詳細から戻ったときにも同じ日に戻る
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('date')
+  const date: Ymd =
+    requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayYmd ? requested : todayYmd
+  const setDate = (next: Ymd) => setParams(next === todayYmd ? {} : { date: next }, { replace: true })
   const allSets = useAllSets()
   const exercises = useExercises()
   const [picking, setPicking] = useState(false)
   const [editor, setEditor] = useState<Editor | null>(null)
 
-  const exerciseName = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises])
+  const exerciseById = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
 
   /** 種目ごとの全履歴（日付、記録時刻の昇順） */
   const history = useMemo(() => {
@@ -145,19 +147,31 @@ export function LogPage() {
           const isRecord = priorBest > 0 && bestE1rm(sets) > priorBest
           return (
             <Card key={exerciseId}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-bold">{exerciseName.get(exerciseId) ?? '（不明な種目）'}</h2>
-                {isRecord && (
-                  <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-good">
-                    ▲ 自己ベスト更新
-                  </span>
-                )}
-              </div>
-              {prev.length > 0 && (
-                <p className="tabular pt-1 text-xs text-muted">
-                  前回 {formatShort(prev[0].performedOn)}: {prev.map((s) => `${s.weightKg}×${s.reps}`).join(' · ')}
-                </p>
-              )}
+              <Link
+                to={`/exercise/${exerciseId}`}
+                aria-label={`${exerciseById.get(exerciseId)?.name ?? '種目'}の詳細`}
+                className="flex items-center gap-3 active:opacity-70"
+              >
+                <ExerciseIcon exercise={exerciseById.get(exerciseId)} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="truncate font-bold">{exerciseById.get(exerciseId)?.name ?? '（不明な種目）'}</h2>
+                    {isRecord && (
+                      <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-good">
+                        ▲ 自己ベスト更新
+                      </span>
+                    )}
+                  </div>
+                  {prev.length > 0 && (
+                    <p className="tabular truncate pt-0.5 text-xs text-muted">
+                      前回 {formatShort(prev[0].performedOn)}: {prev.map((s) => `${s.weightKg}×${s.reps}`).join(' · ')}
+                    </p>
+                  )}
+                </div>
+                <span aria-hidden="true" className="shrink-0 text-xl text-muted">
+                  ›
+                </span>
+              </Link>
               <div className="flex flex-wrap gap-2 py-3">
                 {sets.map((s, i) => (
                   <button
@@ -230,7 +244,7 @@ export function LogPage() {
 
       {editor && (
         <Sheet
-          title={exerciseName.get(editor.kind === 'add' ? editor.exerciseId : editor.set.exerciseId) ?? ''}
+          title={exerciseById.get(editor.kind === 'add' ? editor.exerciseId : editor.set.exerciseId)?.name ?? ''}
           onClose={() => setEditor(null)}
         >
           <div className="flex flex-col gap-5 pb-2 pt-2">

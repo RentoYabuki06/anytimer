@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAllSets, useExercises, useToday } from '../app/context'
+import { ExerciseIcon } from '../components/ExercisePhoto'
 import { Button, Card } from '../components/ui'
 import type { SetRow } from '../db'
 import {
@@ -45,7 +46,7 @@ export function HomePage() {
   const sets = useMemo(() => allSets ?? [], [allSets])
   const trained = useMemo(() => new Set(sets.map((s) => s.performedOn)), [sets])
   const dailyVolume = useMemo(() => volumeByDay(sets), [sets])
-  const exerciseName = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises])
+  const exerciseById = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
 
   // 月曜始まりで、その月を含む週をすべて並べる
   const nextMonth = addMonths(month, 1)
@@ -172,15 +173,19 @@ export function HomePage() {
           <ul>
             {menu.map(({ exerciseId, rows, best }) => (
               <li key={exerciseId} className="border-b border-border py-3 last:border-b-0">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-medium">{exerciseName.get(exerciseId) ?? '（不明な種目）'}</h3>
-                  {best > 0 && (
-                    <span className="tabular shrink-0 text-xs text-muted">
-                      推定 1RM {formatKg(best, 1)} kg
-                    </span>
-                  )}
-                </div>
-                <ol className="tabular grid grid-cols-[1.5rem_auto_1fr] gap-x-2 pt-1 text-sm">
+                <Link to={`/exercise/${exerciseId}`} className="flex items-center gap-3 active:opacity-70">
+                  <ExerciseIcon exercise={exerciseById.get(exerciseId)} className="h-11 w-11" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate font-medium">{exerciseById.get(exerciseId)?.name ?? '（不明な種目）'}</h3>
+                    {best > 0 && (
+                      <span className="tabular text-xs text-muted">推定 1RM {formatKg(best, 1)} kg</span>
+                    )}
+                  </div>
+                  <span aria-hidden="true" className="shrink-0 text-xl text-muted">
+                    ›
+                  </span>
+                </Link>
+                <ol className="tabular grid grid-cols-[1.5rem_auto_1fr] gap-x-2 pl-14 pt-1 text-sm">
                   {rows.map((s, i) => (
                     <li key={s.id} className="col-span-3 grid grid-cols-subgrid">
                       <span className="text-muted">{i + 1}</span>

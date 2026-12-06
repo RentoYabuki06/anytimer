@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useApp, useExercises } from '../app/context'
 import { addExercise, saveMuscleOverride, type ExerciseRow, type SetRow } from '../db'
 import { BODY_PARTS } from '../db/presets'
 import { searchDictionary, sourceLabel, suggestMuscles } from '../lib/muscleDictionary'
 import { describeWeights, sameWeights, type Weights } from '../lib/muscles'
+import { ExerciseIcon } from './ExercisePhoto'
 import { MuscleChips } from './MuscleEditor'
 import { Button, Sheet } from './ui'
 
@@ -75,14 +77,25 @@ export function ExercisePicker({
   }
 
   const row = (e: ExerciseRow) => (
-    <li key={e.id}>
+    <li key={e.id} className="flex items-center border-b border-border">
       <button
         type="button"
-        className="min-h-12 w-full border-b border-border text-left active:bg-surface-2"
+        className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-1.5 text-left active:bg-surface-2"
         onClick={() => onPick(e.id)}
       >
-        {e.name}
+        <ExerciseIcon exercise={e} className="h-11 w-11" />
+        <span className="truncate">{e.name}</span>
       </button>
+      <Link
+        to={`/exercise/${e.id}`}
+        aria-label={`${e.name}のやり方と記録を見る`}
+        className="flex h-11 w-11 shrink-0 items-center justify-center text-muted active:opacity-70"
+      >
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 7.5v.5" />
+        </svg>
+      </Link>
     </li>
   )
 

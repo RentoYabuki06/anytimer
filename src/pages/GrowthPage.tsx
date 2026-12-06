@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Bar,
   BarChart,
@@ -11,6 +12,7 @@ import {
   YAxis,
 } from 'recharts'
 import { useAllSets, useExercises, useProfile, useToday } from '../app/context'
+import { ExerciseIcon } from '../components/ExercisePhoto'
 import { MuscleMap } from '../components/MuscleMap'
 import { Card, PageTitle, Segmented } from '../components/ui'
 import { addDays, formatDay, formatShort, monthStart, weekStart, type Ymd } from '../lib/date'
@@ -128,18 +130,21 @@ export function GrowthPage() {
         ) : (
           <>
             <div className="flex flex-col gap-2 py-3">
-              <select
-                aria-label="種目"
-                className="min-h-11 rounded-xl bg-surface-2 px-3"
-                value={exerciseId}
-                onChange={(e) => setSelected(e.target.value)}
-              >
-                {options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <ExerciseIcon exercise={options.find((o) => o.id === exerciseId)} className="h-11 w-11" />
+                <select
+                  aria-label="種目"
+                  className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface-2 px-3"
+                  value={exerciseId}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  {options.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <Segmented
                 label="表示する期間"
                 value={range}
@@ -212,6 +217,10 @@ export function GrowthPage() {
                 </ResponsiveContainer>
               </div>
             )}
+
+            <Link to={`/exercise/${exerciseId}`} className="block pt-3 text-sm text-accent">
+              この種目の最重量・ボリュームの推移とやり方を見る ›
+            </Link>
 
             <details className="pt-2 text-sm">
               <summary className="text-muted">表で見る</summary>

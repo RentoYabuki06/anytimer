@@ -18,6 +18,12 @@ export default defineConfig({
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'body-model' },
           },
+          // 種目の写真は、見たものから保存していく
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/exercises/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'exercise-photos', expiration: { maxEntries: 400 } },
+          },
         ],
       },
       manifest: {
