@@ -17,25 +17,39 @@ const dir = process.argv[2]
 if (!dir) throw new Error('展開した isa_BP3D_4.0_obj_99 のパスを渡してください')
 await MeshoptSimplifier.ready
 
-/** アプリの筋肉 ID（src/lib/muscles.ts）→ BodyParts3D の英語名（left / right を除いたもの） */
+/**
+ * メッシュの id → BodyParts3D の英語名（left / right を除いたもの）。
+ * 筋肉のメッシュの id は、マニアモードの細かい筋肉の id（src/lib/muscleTaxonomy.ts の DETAILED_MUSCLES）。
+ * アプリは、細かい筋肉の濃さが無いとき（マニアモードを切っているとき）、属する部位の濃さで塗る。
+ * 元データに無い筋肉（内腹斜筋）はメッシュを作らない。広背筋と腹直筋は下で周囲の形状から補う。
+ */
 const GROUPS = {
-  chestUpper: ['clavicular part of pectoralis major'],
-  chestLower: ['sternocostal part of pectoralis major', 'abdominal part of pectoralis major'],
-  deltFront: ['clavicular part of deltoid'],
-  deltSide: ['acromial part of deltoid'],
-  deltRear: ['spinal part of deltoid'],
-  traps: ['ascending part of trapezius', 'transverse part of trapezius', 'descending part of trapezius'],
-  lats: ['teres major'],
-  erectors: ['iliocostalis lumborum', 'iliocostalis thoracis', 'longissimus thoracis', 'spinalis thoracis'],
-  biceps: ['long head of biceps brachii', 'short head of biceps brachii', 'brachialis'],
-  triceps: ['lateral head of triceps brachii', 'long head of triceps brachii', 'medial head of triceps brachii'],
-  forearms: [
-    'brachioradialis',
-    'extensor carpi radialis longus',
-    'extensor carpi radialis brevis',
-    'extensor carpi ulnaris',
-    'extensor digitorum',
-    'extensor digiti minimi',
+  pecClavicular: ['clavicular part of pectoralis major'],
+  pecSternal: ['sternocostal part of pectoralis major'],
+  pecAbdominal: ['abdominal part of pectoralis major'],
+  serratusAnterior: ['serratus anterior'],
+  deltAnterior: ['clavicular part of deltoid'],
+  deltLateral: ['acromial part of deltoid'],
+  deltPosterior: ['spinal part of deltoid'],
+  // 棘上筋はほぼ僧帽筋の下に隠れるが、選んだときに光らせるために置く
+  supraspinatus: ['supraspinatus'],
+  infraspinatusTeresMinor: ['infraspinatus muscle', 'teres minor'],
+  // 肩甲挙筋は僧帽筋（上部）に含める（筋肉の分類に合わせる）
+  trapsUpper: ['descending part of trapezius', 'levator scapulae'],
+  trapsMiddle: ['transverse part of trapezius'],
+  trapsLower: ['ascending part of trapezius'],
+  rhomboids: ['rhomboid major', 'rhomboid minor'],
+  latissimus: [],
+  teresMajor: ['teres major'],
+  erectorSpinae: ['iliocostalis lumborum', 'iliocostalis thoracis', 'longissimus thoracis', 'spinalis thoracis'],
+  bicepsLong: ['long head of biceps brachii'],
+  bicepsShort: ['short head of biceps brachii'],
+  brachialis: ['brachialis'],
+  tricepsLong: ['long head of triceps brachii'],
+  tricepsLateral: ['lateral head of triceps brachii'],
+  tricepsMedial: ['medial head of triceps brachii'],
+  brachioradialis: ['brachioradialis'],
+  forearmFlexors: [
     'flexor carpi radialis',
     'humeral head of flexor carpi ulnaris',
     'ulnar head of flexor carpi ulnaris',
@@ -44,36 +58,46 @@ const GROUPS = {
     'ulnar head of pronator teres',
     'flexor digitorum superficialis',
     'flexor digitorum profundus',
+  ],
+  forearmExtensors: [
+    'extensor carpi radialis longus',
+    'extensor carpi radialis brevis',
+    'extensor carpi ulnaris',
+    'extensor digitorum',
+    'extensor digiti minimi',
     'anconeus',
   ],
-  abs: [],
-  obliques: [],
-  glutes: ['gluteus maximus', 'gluteus medius'],
-  quads: ['rectus femoris', 'vastus lateralis', 'vastus medialis', 'vastus intermedius'],
-  hams: ['long head of biceps femoris', 'short head of biceps femoris', 'semitendinosus', 'semimembranosus'],
-  calves: ['lateral head of gastrocnemius', 'medial head of gastrocnemius', 'soleus'],
+  rectusAbdominis: [],
+  obliquesExternal: [],
+  // 小臀筋は中臀筋の下に完全に隠れるので入れない（中臀筋のメッシュで代表する）
+  gluteusMaximus: ['gluteus maximus'],
+  gluteusMedMin: ['gluteus medius'],
+  tensorFasciaeLatae: ['tensor fasciae latae'],
+  // 骨盤の中にあり、外から見えるのは鼠径部の少しだけ
+  iliopsoas: ['psoas major', 'iliacus'],
+  adductorMagnus: ['adductor magnus', 'adductor minimus'],
+  adductorsOther: ['adductor longus', 'adductor brevis', 'pectineus', 'gracilis'],
+  rectusFemoris: ['rectus femoris'],
+  vastusLateralis: ['vastus lateralis'],
+  vastusMedialis: ['vastus medialis'],
+  vastusIntermedius: ['vastus intermedius'],
+  bicepsFemorisLong: ['long head of biceps femoris'],
+  bicepsFemorisShort: ['short head of biceps femoris'],
+  semitendinosus: ['semitendinosus'],
+  semimembranosus: ['semimembranosus'],
+  gastrocMedial: ['medial head of gastrocnemius'],
+  gastrocLateral: ['lateral head of gastrocnemius'],
+  soleus: ['soleus'],
+  tibialisAnterior: ['tibialis anterior'],
   // 集計の対象にしない筋肉など。すき間を埋めて、体の形に見せるために置く
   other: [
     'sternocleidomastoid',
-    'serratus anterior',
-    'adductor longus',
-    'adductor magnus',
-    'adductor brevis',
-    'gracilis',
     'sartorius',
-    'pectineus',
-    'tensor fasciae latae',
     'iliotibial tract',
-    'tibialis anterior',
     'fibularis longus',
     'fibularis brevis',
     'extensor digitorum longus',
     'calcaneal tendon',
-    'infraspinatus muscle',
-    'teres minor',
-    'rhomboid major',
-    'rhomboid minor',
-    'levator scapulae',
     'splenius capitis',
     'semispinalis capitis',
     'serratus posterior inferior',
@@ -81,6 +105,26 @@ const GROUPS = {
     'external intercostal muscle',
   ],
   skin: ['skin'],
+}
+/** 1 つのメッシュ（左右それぞれ）の三角形の上限。書いていない筋肉は 1500 */
+const CAPS = {
+  forearmFlexors: 500,
+  forearmExtensors: 500,
+  // 前の版では前腕のメッシュの一部だったので、前と同じくらいの細かさにする
+  brachioradialis: 700,
+  erectorSpinae: 900,
+  other: 700,
+  // 前の版で other に入れていた筋肉は、前と同じ細かさにする
+  serratusAnterior: 700,
+  infraspinatusTeresMinor: 700,
+  rhomboids: 700,
+  tensorFasciaeLatae: 700,
+  adductorMagnus: 700,
+  adductorsOther: 700,
+  tibialisAnterior: 700,
+  // ほとんど見えない筋肉は粗くてよい
+  supraspinatus: 400,
+  iliopsoas: 400,
 }
 /** 英語名が空のファイル（右の外肋間筋） */
 const EXTRA_FILES = { FJ1451: 'other' }
@@ -180,9 +224,9 @@ function splitOblique(mesh) {
   return split(mesh, ([x, , z], n) => {
     const ax = Math.abs(x)
     const half = z > 1000 ? 56 : lerp(22, 56, (z - BOTTOM) / (1000 - BOTTOM))
-    if (n[1] > -0.35 || ax > half || z > TOP || z < BOTTOM) return 'obliques'
+    if (n[1] > -0.35 || ax > half || z > TOP || z < BOTTOM) return 'obliquesExternal'
     if (ax < 4.5 || BANDS.some((b) => Math.abs(z - b) < 4.5)) return 'other'
-    return 'abs'
+    return 'rectusAbdominis'
   })
 }
 
@@ -197,8 +241,8 @@ function latsFromSkin(skin) {
     const inner = lerp(82, 26, (z - BOTTOM) / (1160 - BOTTOM))
     // 上の縁は、脇の下から背骨へ向かって斜めに下がる
     const top = lerp(1195, TOP, (ax - 30) / 110)
-    return ax > inner && z < top ? 'lats' : null
-  }).lats
+    return ax > inner && z < top ? 'latissimus' : null
+  }).latissimus
   return offset(part, -7)
 }
 
@@ -211,8 +255,8 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.obj'))) {
   const triangles = mesh.indices.length / 3
   if (key === 'external oblique') {
     const parts = splitOblique(mesh)
-    groups.obliques.push(simplify(parts.obliques, 3200))
-    groups.abs.push(simplify(offset(parts.abs, 1.5), 900))
+    groups.obliquesExternal.push(simplify(parts.obliquesExternal, 3200))
+    groups.rectusAbdominis.push(simplify(offset(parts.rectusAbdominis, 1.5), 900))
     groups.other.push(simplify(parts.other, 500))
     continue
   }
@@ -228,11 +272,11 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.obj'))) {
     groups[group].push(compact({ positions: mesh.positions, indices }))
     continue
   }
-  const cap = { forearms: 500, erectors: 900, other: 700 }[group] ?? 1500
+  const cap = CAPS[group] ?? 1500
   const target = Math.min(cap, Math.max(300, triangles * 0.35))
   groups[group].push(simplify(mesh, target))
 }
-groups.lats.push(simplify(latsFromSkin(skin), 1600))
+groups.latissimus.push(simplify(latsFromSkin(skin), 1600))
 groups.skin.push(simplify(skin, 9000))
 
 // --- 書き出し: 位置は 16 bit に丸め、アプリの座標（m、足元が y = 0、正面が +z）へ直す ---
@@ -286,7 +330,7 @@ for (const [id, meshes] of Object.entries(groups)) {
     indices: push(indices),
   })
   total += indexCount / 3
-  console.log(id.padEnd(11), String(indexCount / 3).padStart(7), '三角形')
+  console.log(id.padEnd(24), String(indexCount / 3).padStart(7), '三角形')
 }
 
 writeFileSync('public/model/body.bin', Buffer.concat(chunks))

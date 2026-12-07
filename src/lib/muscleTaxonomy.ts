@@ -8,7 +8,7 @@
 // Weights の鍵には、部位の id と細かい筋肉の id のどちらも使える（混ざっていてもよい）。
 // 部位として数えるときは toCoarse、細かい筋肉として数えるときは toDetailed で揃える。
 
-/** 部位（粗い区分）。端末内 DB・サーバーの紐付けと、人体模型のメッシュがこの id を使う */
+/** 部位（粗い区分）。端末内 DB・サーバーの紐付けがこの id を使う（人体模型のメッシュは細かい筋肉の id） */
 export type MuscleId =
   | 'chestUpper'
   | 'chestLower'
@@ -38,7 +38,7 @@ export interface CoarseMuscle {
   group: string
   /**
    * マニアモードのために足した部位（前鋸筋、回旋筋腱板、腸腰筋、内転筋群）。
-   * 辞書の候補では使わず、細かい紐付けをしたときだけ数える。人体模型にもまだ専用のメッシュが無い。
+   * 辞書の候補では使わず、細かい紐付けをしたときだけ数える。
    * マニアモードが切ってあるときは、セット数があるときだけ一覧に出す（従来の画面を変えないため）。
    */
   detailOnly?: true
@@ -157,7 +157,7 @@ export const DETAILED_MUSCLES: DetailedMuscle[] = [
   { id: 'tricepsLong', name: '上腕三頭筋（長頭）', parent: 'triceps', split: 0.38 },
   { id: 'tricepsLateral', name: '上腕三頭筋（外側頭）', parent: 'triceps', split: 0.31 },
   { id: 'tricepsMedial', name: '上腕三頭筋（内側頭）', parent: 'triceps', split: 0.31 },
-  // 腕橈骨筋は前腕にある（人体模型でも前腕のメッシュ）。前腕はカールと握りの両方で使う
+  // 腕橈骨筋は前腕にある筋肉なので前腕の下に置く。前腕はカールと握りの両方で使う
   { id: 'brachioradialis', name: '腕橈骨筋', parent: 'forearms', split: 0.4 },
   { id: 'forearmFlexors', name: '前腕屈筋群', parent: 'forearms', split: 0.4 },
   { id: 'forearmExtensors', name: '前腕伸筋群', parent: 'forearms', split: 0.2 },

@@ -53,7 +53,7 @@ export default function BodyModel({
   /** 筋肉ごとの濃さ（0〜1）。部位の id でも細かい筋肉の id でもよい */
   levels: Levels
   selected: AnyMuscleId | null
-  /** タップしたメッシュの筋肉（いまの模型では部位の id） */
+  /** タップしたメッシュの筋肉（いまの模型では細かい筋肉の id） */
   onSelect: (id: AnyMuscleId | null) => void
 }) {
   const hostRef = useRef<HTMLDivElement>(null)

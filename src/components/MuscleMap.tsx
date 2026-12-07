@@ -9,7 +9,8 @@ import {
   muscleSets,
   type AnyMuscleId,
 } from '../lib/muscles'
-import { childrenOf, coarseMuscle, isCoarseId, muscleName, parentOf } from '../lib/muscleTaxonomy'
+import { childrenOf, isCoarseId, muscleName, parentOf } from '../lib/muscleTaxonomy'
+import { modelCoverage } from '../lib/bodyMeshes'
 import { useManiacMode, useMuscleOverrides } from '../app/context'
 import { ExerciseMuscleManager } from './MuscleEditor'
 import { Card, Segmented } from './ui'
@@ -89,7 +90,7 @@ export function MuscleMap({
     () => (maniac ? detailedMuscleSets(sets, exercises, from, today, overrides) : null),
     [maniac, sets, exercises, from, today, overrides],
   )
-  // 模型の色: 部位のメッシュは部位にまとめた数で塗る（マニアモードでも同じ）。細かい筋肉の濃さも渡しておく
+  // 模型の色: メッシュは細かい筋肉ごと。マニアモードでは細かい筋肉の数で塗り、切っているときは属する部位の数で塗る
   const levels = useMemo(() => {
     const out: Partial<Record<AnyMuscleId, number>> = {}
     for (const m of MUSCLES) out[m.id] = totals[m.id] / scale
@@ -122,7 +123,7 @@ export function MuscleMap({
       </div>
       <p className="pb-2 text-xs text-muted">
         {maniac
-          ? '赤が濃いほどセット数が多い。種目ごとに、いちばん多く使う筋肉を 1 セット、ほかの筋肉は使う割合ぶん数える。模型の色は、いまは部位ごとにまとめた数（部位の数は種目ごとに部位へまとめてから数えるので、筋肉の数の合計とは一致しない）。'
+          ? '赤が濃いほどセット数が多い。種目ごとに、いちばん多く使う筋肉を 1 セット、ほかの筋肉は使う割合ぶん数える。模型の色も筋肉ごとの数（部位の数は種目ごとに部位へまとめてから数えるので、筋肉の数の合計とは一致しない）。'
           : '赤が濃いほどセット数が多い。主に使う筋肉は 1 セット、補助で使う筋肉は 0.5 セットと数える。'}
       </p>
       <Segmented
@@ -146,7 +147,12 @@ export function MuscleMap({
             <span className="font-bold">{muscleName(selected)}</span>
             <span className="pl-2 text-muted">{formatSets(valueOf(selected))} セット</span>
             {!isCoarseId(selected) && <span className="pl-2 text-xs text-muted">（{muscleName(parentOf(selected))}）</span>}
-            {coarseMuscle(parentOf(selected)).detailOnly && (
+            {modelCoverage(selected) === 'parent' && (
+              <span className="block text-xs text-muted">
+                この筋肉は模型では分けていないので、{muscleName(parentOf(selected))}全体を光らせています
+              </span>
+            )}
+            {modelCoverage(selected) === 'none' && (
               <span className="block text-xs text-muted">この筋肉は、模型ではまだ色分けしていません</span>
             )}
             {selectedChildren.length > 0 && (

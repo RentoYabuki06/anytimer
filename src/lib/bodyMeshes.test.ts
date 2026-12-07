@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { meshLevel, meshMuscle, meshSelected } from './bodyMeshes'
+import { meshLevel, meshMuscle, meshSelected, modelCoverage } from './bodyMeshes'
 import type { AnyMuscleId } from './muscleTaxonomy'
 
 describe('人体模型のメッシュと筋肉', () => {
@@ -17,7 +17,13 @@ describe('人体模型のメッシュと筋肉', () => {
     expect(meshLevel('quads', {})).toBe(0)
   })
 
-  it('いまの模型（部位のメッシュだけ）: 細かい筋肉を選ぶと、属する部位のメッシュが光る', () => {
+  it('部位の重みを配らない筋肉（前脛骨筋）は、部位の値で塗らない', () => {
+    expect(meshLevel('tibialisAnterior', { calves: 0.8 })).toBe(0)
+    expect(meshLevel('tibialisAnterior', { calves: 0.8, tibialisAnterior: 0.4 })).toBe(0.4)
+    expect(meshLevel('soleus', { calves: 0.8 })).toBe(0.8)
+  })
+
+  it('部位のメッシュだけの模型: 細かい筋肉を選ぶと、属する部位のメッシュが光る', () => {
     const meshes = new Set<AnyMuscleId>(['biceps', 'forearms'])
     expect(meshSelected('biceps', 'brachialis', meshes)).toBe(true)
     expect(meshSelected('forearms', 'brachioradialis', meshes)).toBe(true)
@@ -32,5 +38,18 @@ describe('人体模型のメッシュと筋肉', () => {
     expect(meshSelected('bicepsLong', 'brachialis', meshes)).toBe(false)
     expect(meshSelected('bicepsLong', 'biceps', meshes)).toBe(true)
     expect(meshSelected('tricepsLong', 'biceps', meshes)).toBe(false)
+  })
+
+  it('細かい筋肉のメッシュが無ければ、同じ部位の筋肉のメッシュが光る', () => {
+    const meshes = new Set<AnyMuscleId>(['obliquesExternal', 'rectusAbdominis'])
+    expect(meshSelected('obliquesExternal', 'obliquesInternal', meshes)).toBe(true)
+    expect(meshSelected('rectusAbdominis', 'obliquesInternal', meshes)).toBe(false)
+  })
+
+  it('選んだ筋肉が模型でどう光るか', () => {
+    expect(modelCoverage('brachialis')).toBe('own')
+    expect(modelCoverage('biceps')).toBe('own')
+    expect(modelCoverage('obliquesInternal')).toBe('parent')
+    expect(modelCoverage('obliques')).toBe('own')
   })
 })
