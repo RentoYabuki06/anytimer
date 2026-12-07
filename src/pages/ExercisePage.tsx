@@ -9,6 +9,7 @@ import { MuscleEditor } from '../components/MuscleEditor'
 import { Button, Card, Segmented } from '../components/ui'
 import type { ExerciseRow, SetRow } from '../db'
 import { addDays, diffDays, formatDay, formatShort, type Ymd } from '../lib/date'
+import { familyOf, type ExerciseFamily } from '../lib/exerciseFamilies'
 import { guideOf, photoUrl, type GuideMatch } from '../lib/exerciseGuides'
 import {
   EXERCISE_METRICS,
@@ -57,6 +58,48 @@ function MuscleLines({ weights }: { weights: Weights }) {
         </>
       )}
     </dl>
+  )
+}
+
+/** 同じファミリーのバリエーションへのリンク。端末内 DB にある種目だけを出す */
+function Variations({
+  exercise,
+  family,
+  known,
+}: {
+  exercise: ExerciseRow
+  family: ExerciseFamily
+  known: ReadonlySet<string>
+}) {
+  const variations = family.variations.filter((v) => known.has(v.id))
+  if (variations.length < 2) return null
+  return (
+    <div className="pt-3">
+      <p className="text-xs text-muted">{family.name}のバリエーション</p>
+      <div className="flex flex-wrap gap-1.5 pt-1.5">
+        {variations.map((v) =>
+          v.id === exercise.id ? (
+            <span
+              key={v.id}
+              aria-current="page"
+              className="flex min-h-9 items-center rounded-full bg-button px-3 text-sm font-bold text-button-text"
+            >
+              {v.name}
+            </span>
+          ) : (
+            // 戻るボタンで、詳細を開く前の画面に戻れるように履歴を置き換える
+            <Link
+              key={v.id}
+              to={`/exercise/${v.id}`}
+              replace
+              className="flex min-h-9 items-center rounded-full border border-border px-3 text-sm active:bg-surface-2"
+            >
+              {v.name}
+            </Link>
+          ),
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -244,13 +287,17 @@ function Overview({
   guide,
   weights,
   today,
+  knownIds,
 }: {
   exercise: ExerciseRow
   sets: SetRow[]
   guide: GuideMatch | null
   weights: Weights
   today: Ymd
+  /** 端末内 DB にある種目の id */
+  knownIds: ReadonlySet<string>
 }) {
+  const family = familyOf(exercise.id)
   const days = new Set(sets.map((s) => s.performedOn))
   const lastDay = [...days].sort().pop()
   const heaviest = sets.reduce<SetRow | null>(
@@ -273,6 +320,7 @@ function Overview({
         <div className="pt-1">
           <MuscleLines weights={weights} />
         </div>
+        {family && <Variations exercise={exercise} family={family} known={knownIds} />}
       </Card>
 
       {sets.length === 0 ? (
@@ -488,6 +536,7 @@ export function ExercisePage() {
 
   const exercise = exercises.find((e) => e.id === id)
   const sets = useMemo(() => (allSets ?? []).filter((s) => s.exerciseId === id), [allSets, id])
+  const knownIds = useMemo(() => new Set(exercises.map((e) => e.id)), [exercises])
 
   // アプリの中から来たなら前の画面へ、直接開いたならホームへ
   const back = () => {
@@ -542,7 +591,14 @@ export function ExercisePage() {
           ]}
         />
         {tab === 'overview' && (
-          <Overview exercise={exercise} sets={sets} guide={guide} weights={weights} today={today} />
+          <Overview
+            exercise={exercise}
+            sets={sets}
+            guide={guide}
+            weights={weights}
+            today={today}
+            knownIds={knownIds}
+          />
         )}
         {tab === 'history' && <History sets={sets} exerciseId={exercise.id} />}
         {tab === 'guide' && <Guide exercise={exercise} guide={guide} weights={weights} />}

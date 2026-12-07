@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useApp, useExercises } from '../app/context'
 import { addExercise, saveMuscleOverride, type ExerciseRow, type SetRow } from '../db'
 import { BODY_PARTS } from '../db/presets'
+import { familyOf, groupByFamily, type ExerciseFamily } from '../lib/exerciseFamilies'
 import { searchDictionary, sourceLabel, suggestMuscles } from '../lib/muscleDictionary'
 import { describeWeights, sameWeights, type Weights } from '../lib/muscles'
 import { ExerciseIcon } from './ExercisePhoto'
@@ -28,6 +29,10 @@ export function ExercisePicker({
   /** 新しい種目の筋肉。null なら候補のまま */
   const [chosenMuscles, setChosenMuscles] = useState<Weights | null>(null)
   const [editingMuscles, setEditingMuscles] = useState(false)
+  /** 開いているファミリー（検索していないとき） */
+  const [openFamilies, setOpenFamilies] = useState<ReadonlySet<string>>(new Set<string>())
+  /** 検索中に自分で閉じたファミリー。検索中は当てはまるファミリーを開いておき、ここにあるものだけ閉じる */
+  const [closedWhileSearching, setClosedWhileSearching] = useState<ReadonlySet<string>>(new Set<string>())
 
   /** 種目ごとの、最後に記録した時刻 */
   const lastUsed = useMemo(() => {
@@ -40,16 +45,33 @@ export function ExercisePicker({
   }, [allSets])
 
   const q = query.trim()
-  const matched = exercises.filter((e) => e.name.includes(q))
+  // 種目名か、ファミリー名（「カール」など）に当たれば出す
+  const matched = exercises.filter((e) => e.name.includes(q) || (familyOf(e.id)?.name.includes(q) ?? false))
   const recent = matched
     .filter((e) => lastUsed.has(e.id))
     .sort((a, b) => lastUsed.get(b.id)!.localeCompare(lastUsed.get(a.id)!))
     .slice(0, RECENT_COUNT)
   const recentIds = new Set(recent.map((e) => e.id))
+  // ファミリーの中には最近の種目も残す（バリエーションが欠けて見えないように）。1 行で出す種目は、最近の種目と重ねない
   const rest = BODY_PARTS.map((part) => ({
     part,
-    items: matched.filter((e) => e.bodyPart === part && !recentIds.has(e.id)),
-  })).filter((g) => g.items.length > 0)
+    groups: groupByFamily(matched.filter((e) => e.bodyPart === part)).filter(
+      (g) => g.kind === 'family' || !recentIds.has(g.item.id),
+    ),
+  })).filter((g) => g.groups.length > 0)
+
+  const isOpen = (family: ExerciseFamily) =>
+    q ? !closedWhileSearching.has(family.name) : openFamilies.has(family.name)
+  const toggle = (family: ExerciseFamily) => {
+    const flip = (set: ReadonlySet<string>) => {
+      const next = new Set(set)
+      if (next.has(family.name)) next.delete(family.name)
+      else next.add(family.name)
+      return next
+    }
+    if (q) setClosedWhileSearching(flip)
+    else setOpenFamilies(flip)
+  }
 
   const canCreate = q.length > 0 && q.length <= 40 && !exercises.some((e) => e.name === q)
 
@@ -65,6 +87,7 @@ export function ExercisePicker({
 
   const changeQuery = (value: string) => {
     setQuery(value)
+    setClosedWhileSearching(new Set<string>())
     setChosenPart(null)
     setChosenMuscles(null)
     setEditingMuscles(false)
@@ -76,14 +99,14 @@ export function ExercisePicker({
     onPick(id)
   }
 
-  const row = (e: ExerciseRow) => (
-    <li key={e.id} className="flex items-center border-b border-border">
+  const row = (e: ExerciseRow, nested = false) => (
+    <li key={e.id} className={`flex items-center border-b border-border ${nested ? 'pl-4 last:border-b-0' : ''}`}>
       <button
         type="button"
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-1.5 text-left active:bg-surface-2"
         onClick={() => onPick(e.id)}
       >
-        <ExerciseIcon exercise={e} className="h-11 w-11" />
+        <ExerciseIcon exercise={e} className={nested ? 'h-9 w-9' : 'h-11 w-11'} />
         <span className="truncate">{e.name}</span>
       </button>
       <Link
@@ -98,6 +121,53 @@ export function ExercisePicker({
       </Link>
     </li>
   )
+
+  /** ファミリーの行。タップで開閉し、開くとバリエーションを並べる */
+  const familyRow = (family: ExerciseFamily, items: ExerciseRow[]) => {
+    const open = isOpen(family)
+    // いちばん最近に記録したバリエーション
+    const last = items
+      .filter((e) => lastUsed.has(e.id))
+      .sort((a, b) => lastUsed.get(b.id)!.localeCompare(lastUsed.get(a.id)!))[0]
+    const listId = `family-${family.name}`
+    return (
+      <li key={family.name} className="border-b border-border">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          className="flex min-h-14 w-full items-center gap-3 py-1.5 text-left active:bg-surface-2"
+          onClick={() => toggle(family)}
+        >
+          <ExerciseIcon exercise={last ?? items[0]} className="h-11 w-11" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{family.name}</span>
+            {last && <span className="block truncate text-xs text-muted">前回: {last.name}</span>}
+          </span>
+          <span className="tabular shrink-0 text-xs text-muted">{items.length} 種類</span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center text-muted">
+            <svg
+              viewBox="0 0 24 24"
+              className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+        </button>
+        {open && (
+          <ul id={listId} className="border-t border-border">
+            {items.map((e) => row(e, true))}
+          </ul>
+        )}
+      </li>
+    )
+  }
 
   return (
     <Sheet title="種目を選ぶ" onClose={onClose}>
@@ -172,13 +242,17 @@ export function ExercisePicker({
       {recent.length > 0 && (
         <>
           <h3 className="pt-2 text-xs font-bold text-muted">最近の種目</h3>
-          <ul>{recent.map(row)}</ul>
+          <ul>{recent.map((e) => row(e))}</ul>
         </>
       )}
       {rest.map((g) => (
         <div key={g.part}>
           <h3 className="pt-4 text-xs font-bold text-muted">{g.part}</h3>
-          <ul>{g.items.map(row)}</ul>
+          <ul>
+            {g.groups.map((group) =>
+              group.kind === 'family' ? familyRow(group.family, group.items) : row(group.item),
+            )}
+          </ul>
         </div>
       ))}
       {matched.length === 0 && !canCreate && <p className="py-6 text-center text-muted">該当なし</p>}

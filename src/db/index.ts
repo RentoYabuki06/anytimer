@@ -59,6 +59,18 @@ export type AppDb = Dexie & {
 
 export const DEFAULT_PROFILE: Profile = { displayName: '', avatarUrl: null, weeklyGoal: 3 }
 
+/** 端末内 DB に入れる、プリセット種目の行（まだサーバーから受け取っていない状態） */
+function presetRows(): ExerciseRow[] {
+  return PRESET_EXERCISES.map((p) => ({
+    ...p,
+    ownerId: null,
+    updatedAt: null,
+    deletedAt: null,
+    dirty: 0 as const,
+    rev: 0,
+  }))
+}
+
 /** 利用者ごとに別の DB にする（同じ端末で別の人がログインしても混ざらない） */
 export function openDb(userId: string): AppDb {
   const db = new Dexie(`anytimer-${userId}`) as AppDb
@@ -68,17 +80,17 @@ export function openDb(userId: string): AppDb {
     meta: 'key',
   })
   db.version(2).stores({ muscleOverrides: 'id, dirty' })
+  // 3: 種目のバリエーションをプリセットに足した。populate は DB を作ったときにしか動かないので、
+  // 既にある DB には、まだ無いプリセットの行だけを足す（同期で届いた行や既存の行は書き換えない）。
+  db.version(3)
+    .stores({ exercises: 'id, dirty' })
+    .upgrade(async (tx) => {
+      const table = tx.table<ExerciseRow, string>('exercises')
+      const existing = new Set(await table.toCollection().primaryKeys())
+      await table.bulkAdd(presetRows().filter((row) => !existing.has(row.id)))
+    })
   db.on('populate', (tx) => {
-    tx.table<ExerciseRow>('exercises').bulkAdd(
-      PRESET_EXERCISES.map((p) => ({
-        ...p,
-        ownerId: null,
-        updatedAt: null,
-        deletedAt: null,
-        dirty: 0 as const,
-        rev: 0,
-      })),
-    )
+    tx.table<ExerciseRow>('exercises').bulkAdd(presetRows())
   })
   return db
 }
