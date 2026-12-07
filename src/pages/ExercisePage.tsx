@@ -23,11 +23,16 @@ import {
   TREND_WINDOW_DAYS,
   type ExerciseMetric,
 } from '../lib/metrics'
-import { mainAndSub, musclesOf, toDetailed, type Weights } from '../lib/muscles'
-import { isDetailedId, muscleName, parentOf, shares } from '../lib/muscleTaxonomy'
+import { suggestMuscles } from '../lib/muscleDictionary'
+import { pubmedUrl, referenceOf } from '../lib/muscleReferences'
+import { mainAndSub, toCoarse, toDetailed, type Weights } from '../lib/muscles'
+import { confidenceLabel, EXERCISE_RESEARCH, type ExerciseResearch } from '../lib/muscleShares'
+import { isDetailedId, muscleName, parentOf, shares, type AnyMuscleId, type MuscleId } from '../lib/muscleTaxonomy'
 
 type Tab = 'overview' | 'history' | 'guide'
 type Range = '3m' | '1y' | 'all'
+/** 使う筋肉の表示に渡すもの */
+type MuscleProps = { weights: Weights; research?: ExerciseResearch; overridden: boolean }
 const RANGE_DAYS: Record<Range, number | null> = { '3m': 90, '1y': 365, all: null }
 
 const AXIS_TICK = { fill: 'var(--muted)', fontSize: 11 }
@@ -39,57 +44,153 @@ const formatFull = (ymd: Ymd) => ymd.replaceAll('-', '/')
 const setLabel = (s: Pick<SetRow, 'weightKg' | 'reps'>) =>
   s.weightKg > 0 ? `${s.weightKg} kg × ${s.reps}` : `自重 × ${s.reps}`
 
-/** マニアモード: 細かい筋肉ごとの割合（値 ÷ 値の合計） */
-function MuscleShares({ weights }: { weights: Weights }) {
-  const list = shares(toDetailed(weights))
+/** 1 セットを何セットと数えるか */
+const formatSets = (v: number) => (Math.round(v * 100) / 100).toFixed(2)
+
+/**
+ * 筋肉ごとの割合（%）と、1 セットを何セットと数えるか。
+ * detailed なら細かい筋肉ごと（% は値 ÷ 合計、セットは toDetailed の値）。
+ * そうでなければ部位ごと（% は細かい筋肉の割合を部位ごとに足したもの、セットは toCoarse の値 =
+ * 部位の中でいちばん大きい筋肉の値。集計と同じ数）。
+ */
+function ShareList({ weights, detailed }: { weights: Weights; detailed: boolean }) {
+  const fine = toDetailed(weights)
+  const counted: Partial<Record<AnyMuscleId, number>> = detailed ? fine : toCoarse(weights)
+  const list = detailed ? shares(fine) : shares(groupSums(fine))
   if (list.length === 0) return <p className="text-sm text-muted">使う筋肉: 紐付けなし</p>
   const top = list[0].share
-  const spread = !Object.keys(weights).some(isDetailedId)
   return (
-    <div>
-      <ul aria-label="使う筋肉の割合" className="flex flex-col gap-1">
-        {list.map((s) => (
-          <li key={s.id} className="grid grid-cols-[9rem_1fr_auto] items-center gap-2 text-sm">
-            <span className="truncate">
-              {muscleName(s.id)}
-              <span className="pl-1 text-[0.6875rem] text-muted">{muscleName(parentOf(s.id))}</span>
-            </span>
-            <span className="h-1.5 rounded-full bg-surface-2">
-              <span className="block h-1.5 rounded-full bg-muscle" style={{ width: `${(s.share / top) * 100}%` }} />
-            </span>
-            <span className="tabular w-10 text-right">{Math.round(s.share * 100)}%</span>
-          </li>
-        ))}
-      </ul>
-      {spread && (
-        <p className="pt-1 text-xs text-muted">部位ごとの紐付けを、決まった割合で細かい筋肉に分けて出しています。</p>
+    <ul aria-label="使う筋肉の割合" className="flex flex-col gap-1">
+      {list.map((s) => (
+        <li key={s.id} className="grid grid-cols-[9rem_1fr_auto_auto] items-center gap-2 text-sm">
+          <span className="truncate">
+            {muscleName(s.id)}
+            {detailed && <span className="pl-1 text-[0.6875rem] text-muted">{muscleName(parentOf(s.id))}</span>}
+          </span>
+          <span className="h-1.5 rounded-full bg-surface-2">
+            <span className="block h-1.5 rounded-full bg-muscle" style={{ width: `${(s.share / top) * 100}%` }} />
+          </span>
+          <span className="tabular w-10 text-right">{Math.round(s.share * 100)}%</span>
+          <span className="tabular w-9 text-right text-xs text-muted">{formatSets(counted[s.id] ?? 0)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** 細かい筋肉の値を、部位ごとに足す（部位ごとの % を出すため。数えるときは toCoarse を使う） */
+function groupSums(fine: Partial<Record<AnyMuscleId, number>>): Partial<Record<MuscleId, number>> {
+  const out: Partial<Record<MuscleId, number>> = {}
+  for (const [id, v] of Object.entries(fine) as [AnyMuscleId, number][]) {
+    const parent = parentOf(id)
+    out[parent] = (out[parent] ?? 0) + v
+  }
+  return out
+}
+
+/** 研究にもとづく割合の、根拠の強さと文献 */
+function Evidence({ research }: { research: ExerciseResearch }) {
+  const base = research.sameAs ? EXERCISE_RESEARCH.get(research.sameAs) : undefined
+  const refs = [...new Set([...research.refs, ...(base?.refs ?? [])])]
+    .map(referenceOf)
+    .filter((r) => r !== undefined)
+  return (
+    <div className="pt-2 text-xs text-muted">
+      <p>
+        根拠の強さ: <span className="font-bold text-text">{confidenceLabel(research)}</span>
+        （A 複数の研究 / B 1 つの研究・間接的 / C 推定）
+      </p>
+      {research.sameAs && <p>この種目の割合は、研究メモで「{research.sameAs}」と同じとしています。</p>}
+      {refs.length === 0 ? (
+        <p>この種目を直接調べた研究は見つかっていません（体の仕組みやほかの種目からの推定）。</p>
+      ) : (
+        <details className="pt-1">
+          <summary>文献（{refs.length} 件）</summary>
+          <ol className="flex flex-col gap-1.5 pt-1.5">
+            {refs.map((r) => (
+              <li key={r.id}>
+                {r.authors} ({r.year}). {r.title} <i>{r.journal}</i>
+                {r.volume ? ` ${r.volume}` : ''}.{' '}
+                {r.doi && (
+                  <a href={`https://doi.org/${r.doi}`} target="_blank" rel="noreferrer" className="text-accent">
+                    DOI
+                  </a>
+                )}
+                {r.doi && ' ・ '}
+                <a href={pubmedUrl(r.pmid)} target="_blank" rel="noreferrer" className="text-accent">
+                  PubMed
+                </a>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
     </div>
   )
 }
 
-function MuscleLines({ weights }: { weights: Weights }) {
+/**
+ * 使う筋肉。研究の割合がある種目と、マニアモードでは割合（%）で、ほかは部位の主と補助で出す。
+ * research は、利用者が紐付けを変えていない種目で、候補が研究の割合から来ているときだけ渡す。
+ */
+function MuscleLines({
+  weights,
+  research,
+  overridden,
+}: {
+  weights: Weights
+  research?: ExerciseResearch
+  overridden: boolean
+}) {
   const maniac = useManiacMode()
-  if (maniac) return <MuscleShares weights={weights} />
+  const ownNote = overridden && <p className="pt-1 text-xs text-muted">自分で決めた紐付けを出しています。</p>
+
+  if (maniac || research) {
+    // 部位ごとの紐付けを、細かい筋肉に配って見せているか
+    const spread = maniac && !Object.keys(weights).some(isDetailedId)
+    return (
+      <div>
+        <ShareList weights={weights} detailed={maniac} />
+        <p className="pt-1 text-xs text-muted">
+          {research
+            ? maniac
+              ? '研究にもとづく、1 セットの刺激の配分（%）です。'
+              : '% は、研究にもとづく細かい筋肉の割合を部位ごとに足したものです。'
+            : spread
+              ? '部位ごとの紐付けを、決まった割合で細かい筋肉に分けて出しています。'
+              : ''}
+          {maniac
+            ? '右の数字は 1 セットを何セットと数えるか（いちばん大きい筋肉を 1 とした比）。'
+            : '右の数字は 1 セットを何セットと数えるか（部位の中でいちばん多く使う筋肉の値。いちばん大きい筋肉を 1 とした比）。'}
+        </p>
+        {ownNote}
+        {research && <Evidence research={research} />}
+      </div>
+    )
+  }
+
   const { main: mainIds, sub: subIds } = mainAndSub(weights)
   const main = mainIds.map(muscleName)
   const sub = subIds.map(muscleName)
   if (main.length + sub.length === 0) return <p className="text-sm text-muted">使う筋肉: 紐付けなし</p>
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm">
-      {main.length > 0 && (
-        <>
-          <dt className="text-muted">メイン</dt>
-          <dd>{main.join('、')}</dd>
-        </>
-      )}
-      {sub.length > 0 && (
-        <>
-          <dt className="text-muted">補助</dt>
-          <dd>{sub.join('、')}</dd>
-        </>
-      )}
-    </dl>
+    <div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm">
+        {main.length > 0 && (
+          <>
+            <dt className="text-muted">メイン</dt>
+            <dd>{main.join('、')}</dd>
+          </>
+        )}
+        {sub.length > 0 && (
+          <>
+            <dt className="text-muted">補助</dt>
+            <dd>{sub.join('、')}</dd>
+          </>
+        )}
+      </dl>
+      {ownNote}
+    </div>
   )
 }
 
@@ -317,14 +418,14 @@ function Overview({
   exercise,
   sets,
   guide,
-  weights,
+  muscles,
   today,
   knownIds,
 }: {
   exercise: ExerciseRow
   sets: SetRow[]
   guide: GuideMatch | null
-  weights: Weights
+  muscles: MuscleProps
   today: Ymd
   /** 端末内 DB にある種目の id */
   knownIds: ReadonlySet<string>
@@ -350,7 +451,7 @@ function Overview({
         {guide?.guide.photo && <ExerciseMotion photo={guide.guide.photo} name={exercise.name} />}
         <h2 className={`text-lg font-bold ${guide?.guide.photo ? 'pt-3' : ''}`}>{exercise.name}</h2>
         <div className="pt-1">
-          <MuscleLines weights={weights} />
+          <MuscleLines {...muscles} />
         </div>
         {family && <Variations exercise={exercise} family={family} known={knownIds} />}
       </Card>
@@ -476,11 +577,11 @@ function History({ sets, exerciseId }: { sets: SetRow[]; exerciseId: string }) {
 function Guide({
   exercise,
   guide,
-  weights,
+  muscles,
 }: {
   exercise: ExerciseRow
   guide: GuideMatch | null
-  weights: Weights
+  muscles: MuscleProps
 }) {
   const [editing, setEditing] = useState(false)
   return (
@@ -489,6 +590,12 @@ function Guide({
         <>
           {guide.name !== exercise.name && (
             <p className="px-1 text-xs text-muted">近い種目「{guide.name}」の写真と解説を出しています。</p>
+          )}
+          {guide.guide.variantOf && (
+            <p className="px-1 text-xs text-muted">
+              写真と手順は「{guide.guide.variantOf.name}」のものです。{guide.name}との違い:{' '}
+              {guide.guide.variantOf.difference}
+            </p>
           )}
           {guide.guide.photo && (
             <div className="grid grid-cols-2 gap-2">
@@ -544,7 +651,7 @@ function Guide({
             変える
           </button>
         </div>
-        <MuscleLines weights={weights} />
+        <MuscleLines {...muscles} />
       </Card>
 
       <p className="px-1 text-xs text-muted">
@@ -606,7 +713,11 @@ export function ExercisePage() {
   }
 
   const guide = guideOf(exercise)
-  const weights = musclesOf(exercise, overrides.get(exercise.id))
+  const override = overrides.get(exercise.id)
+  const suggestion = suggestMuscles(exercise)
+  const muscles: MuscleProps = override
+    ? { weights: override, overridden: true }
+    : { weights: suggestion.weights, research: suggestion.research, overridden: false }
 
   return (
     <div>
@@ -627,13 +738,13 @@ export function ExercisePage() {
             exercise={exercise}
             sets={sets}
             guide={guide}
-            weights={weights}
+            muscles={muscles}
             today={today}
             knownIds={knownIds}
           />
         )}
         {tab === 'history' && <History sets={sets} exerciseId={exercise.id} />}
-        {tab === 'guide' && <Guide exercise={exercise} guide={guide} weights={weights} />}
+        {tab === 'guide' && <Guide exercise={exercise} guide={guide} muscles={muscles} />}
       </div>
     </div>
   )

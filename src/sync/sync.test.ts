@@ -131,7 +131,7 @@ describe('細かい筋肉の紐付けの同期', () => {
   it('細かい紐付けは、部位にまとめた値を表に、元の内容を _detail に入れて送り、受け取ると元に戻る', () => {
     const remote = encodeWeights(hammer)
     expect(remote.biceps).toBe(1)
-    expect(remote.forearms).toBe(0.39)
+    expect(remote.forearms).toBe(0.93)
     expect(remote[DETAIL_KEY]).toEqual(hammer)
     expect(decodeWeights(JSON.parse(JSON.stringify(remote)))).toEqual(hammer)
   })
@@ -139,14 +139,14 @@ describe('細かい筋肉の紐付けの同期', () => {
   it('古い版は、表の部位の値で数えられる', () => {
     const counted = legacyCount(encodeWeights(hammer))
     expect(counted.biceps).toBe(1)
-    expect(counted.forearms).toBe(0.39)
+    expect(counted.forearms).toBe(0.93)
     expect(Object.values(counted).every(Number.isFinite)).toBe(true)
   })
 
   it('古い版が部位の値を書き換えたら、表の値を正とする（_detail は古いので捨てる）', () => {
     // 古い版のチップは { ...weights } を書き換えるので、_detail は残ったまま届く
     const edited = { ...encodeWeights(hammer), triceps: 1 }
-    expect(decodeWeights(edited)).toEqual({ biceps: 1, forearms: 0.39, triceps: 1 })
+    expect(decodeWeights(edited)).toEqual({ biceps: 1, forearms: 0.93, triceps: 1 })
     const removed = { ...encodeWeights(hammer) }
     delete removed.forearms
     expect(decodeWeights(removed)).toEqual({ biceps: 1 })

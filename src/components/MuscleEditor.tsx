@@ -49,7 +49,7 @@ function CoarseMuscleChips({ weights, onChange }: { weights: Weights; onChange: 
     <div className="flex flex-col gap-2">
       {converted && (
         <p className="text-xs text-muted">
-          細かい筋肉で紐付けてあります。ここで変えると、部位ごとの紐付けに置き換わります（細かく直すには、設定でマニアモードを入れてください）。
+          細かい筋肉ごとの割合で紐付けてあります（研究にもとづく候補や、マニアモードで直したもの）。ここで変えると、部位ごとの紐付けに置き換わります（細かく直すには、設定でマニアモードを入れてください）。
         </p>
       )}
       {groups.map((group) => (
@@ -221,6 +221,7 @@ export function MuscleEditor({
     <Sheet title={exercise.name} onClose={onClose}>
       <p className="pb-3 text-xs text-muted">
         候補: {sourceLabel(suggestion.source, exercise.bodyPart)}
+        {suggestion.research && '（研究にもとづく割合）'}
         {!atSuggestion && '（いまは候補から変えてあります）'}
       </p>
       <MuscleChips weights={weights} onChange={setDraft} />

@@ -5,6 +5,7 @@ import {
   childrenOf,
   DETAILED_MUSCLES,
   isCoarseId,
+  isDetailedId,
   MUSCLES,
   parentOf,
   shares,
@@ -58,13 +59,18 @@ describe('筋肉の分類', () => {
     expect(parentOf('brachioradialis')).toBe('forearms')
   })
 
-  it('辞書の候補は、もとからある部位だけを使う（マニアモードで足した部位は使わない）', () => {
+  it('辞書の候補: 研究の割合がある種目は細かい筋肉だけ、無い種目はもとからある部位だけを使う', () => {
     const extra = new Set<string>(MUSCLES.filter((m) => m.detailOnly).map((m) => m.id))
     for (const entry of DICTIONARY) {
-      expect(Object.keys(entry.weights).some((k) => extra.has(k)), entry.name).toBe(false)
+      // おおまかな重みは、マニアモードで足した部位を使わない
+      expect(Object.keys(entry.coarse).some((k) => extra.has(k) || !isCoarseId(k)), entry.name).toBe(false)
+      const keys = Object.keys(entry.weights)
+      if (entry.research) expect(keys.every(isDetailedId), entry.name).toBe(true)
+      else expect(entry.weights, entry.name).toEqual(entry.coarse)
     }
     for (const e of PRESET_EXERCISES) {
-      expect(Object.keys(musclesOf(e)).some((k) => extra.has(k) || !isCoarseId(k)), e.name).toBe(false)
+      const keys = Object.keys(musclesOf(e))
+      expect(keys.every(isDetailedId) || keys.every((k) => isCoarseId(k) && !extra.has(k)), e.name).toBe(true)
     }
   })
 })
@@ -82,7 +88,9 @@ describe('toDetailed / toCoarse', () => {
     const w = toDetailed({ brachialis: 1, brachioradialis: 0.9, triceps: 0.5 })
     expect(w.brachialis).toBe(1)
     expect(w.brachioradialis).toBe(0.9)
-    expect(w.tricepsLong).toBeCloseTo(0.5 * 0.38, 3)
+    // 部位の値は、部位でいちばん割合の大きい長頭（0.38）にそのまま、外側頭（0.31）には 0.31 / 0.38 を掛けて配る
+    expect(w.tricepsLong).toBe(0.5)
+    expect(w.tricepsLateral).toBeCloseTo((0.5 * 0.31) / 0.38, 3)
   })
 
   it('部位だけの重みの toCoarse は、そのまま（補助だけの紐付けも 0.5 のまま）', () => {
@@ -91,7 +99,7 @@ describe('toDetailed / toCoarse', () => {
     expect(toCoarse({})).toEqual({})
   })
 
-  it('toCoarse は細かい筋肉を部位に足し、いちばん大きい部位を元の最大値にそろえる', () => {
+  it('toCoarse は、部位の値を属する細かい筋肉のうちいちばん大きい値にする', () => {
     // ハンマーカール（研究メモ 3 章）: 上腕筋 27、腕橈骨筋 25、長頭 20、短頭 18、屈筋群 5、伸筋群 5
     const hammer: Weights = {
       brachialis: 1,
@@ -103,15 +111,29 @@ describe('toDetailed / toCoarse', () => {
     }
     const c = toCoarse(hammer)
     expect(c.biceps).toBe(1)
-    expect(c.forearms).toBeCloseTo(35 / 65, 3)
+    expect(c.forearms).toBeCloseTo(25 / 27, 3)
     expect(Object.keys(c)).toHaveLength(2)
+    // 筋肉の数が多い部位ほど大きくなる、ということがない（スクワット: 広筋 3 つの大腿四頭筋と、大臀筋の臀筋が同じ 1）
+    expect(toCoarse({ vastusLateralis: 1, vastusMedialis: 0.94, vastusIntermedius: 0.94, gluteusMaximus: 1 })).toEqual({ quads: 1, glutes: 1 })
     expect(toCoarse({ brachialis: 0.5 })).toEqual({ biceps: 0.5 })
   })
 
-  it('部位 → 細かい筋肉 → 部位で元に戻る（プリセット種目すべて）', () => {
-    for (const e of PRESET_EXERCISES) {
-      const w = musclesOf(e)
-      close(toCoarse(toDetailed(w)), w)
+  it('部位 → 細かい筋肉 → 部位で元に戻る（辞書のおおまかな重みすべて）', () => {
+    for (const entry of DICTIONARY) close(toCoarse(toDetailed(entry.coarse)), entry.coarse)
+  })
+
+  it('研究の割合（細かい筋肉）の toDetailed はそのまま、toCoarse はマニアモードの数と食い違わない', () => {
+    const hammer = DICTIONARY.find((d) => d.name === 'ハンマーカール')!
+    close(toDetailed(hammer.weights), hammer.weights)
+    // 部位の値 = 部位の中でいちばん大きい細かい筋肉の値（上腕筋 27 / 27、腕橈骨筋 25 / 27）
+    close(toCoarse(hammer.weights), { biceps: 1, forearms: 25 / 27 })
+    for (const entry of DICTIONARY.filter((d) => d.research)) {
+      const detailed = toDetailed(entry.weights)
+      const coarse = toCoarse(entry.weights)
+      for (const m of MUSCLES) {
+        const max = Math.max(0, ...childrenOf(m.id).map((c) => detailed[c.id] ?? 0))
+        expect(coarse[m.id] ?? 0, `${entry.name} ${m.id}`).toBeCloseTo(max, 3)
+      }
     }
   })
 

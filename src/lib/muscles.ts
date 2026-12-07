@@ -60,7 +60,7 @@ function countSets<K extends string>(
   return totals
 }
 
-/** from〜to（両端を含む）の、部位ごとのセット数。細かい紐付けは toCoarse で部位にまとめて数える */
+/** from〜to（両端を含む）の、部位ごとのセット数。細かい紐付けは toCoarse で、部位の中でいちばん大きい筋肉の値として数える */
 export function muscleSets(
   sets: SetForCount[],
   exercises: ExerciseForCount[],

@@ -238,33 +238,32 @@ function rescale<K extends string>(sums: Map<K, number>, top: number): Partial<R
 const hasDetailed = (weights: Weights) => Object.keys(weights).some(isDetailedId)
 
 /**
- * 部位として数える形にする。細かい筋肉は属する部位に足し合わせ、いちばん大きい部位が
- * 元の最大値（ふつうは 1）になるように全体を直す。
+ * 部位として数える形にする。部位の値は、属する細かい筋肉のうち、いちばん大きい値にする。
  *
- * 足しただけだと、1 セットのハンマーカールが上腕二頭筋 2.4 セットのように数えられてしまう。
- * 「いちばん多く使う部位を 1 セット」という従来の数え方を部位の粒度でも守るために、直す。
+ * 「1 セットを、いちばん多く使う筋肉に 1 セット」という数え方を、部位の粒度でもそのまま当てはめる。
+ * 足し合わせると、筋肉の多い部位（大腿四頭筋は広筋が 3 つ）ほど大きくなり、筋肉が 1 つの部位
+ * （臀筋の大臀筋など）が小さく数えられてしまう。いちばん大きい値なら、マニアモードの数とも食い違わない。
+ * 例: スクワットは大臀筋 1 → 臀筋 1、ハンマーカールは上腕筋 1・腕橈骨筋 0.93 → 上腕二頭筋 1・前腕 0.93。
  * 細かい筋肉を含まない（従来の）重みは、知らない鍵を除くだけでそのまま返す（集計の結果を変えない）。
  */
 export function toCoarse(weights: Weights): CoarseWeights {
+  const out: CoarseWeights = {}
   if (!hasDetailed(weights)) {
-    const out: CoarseWeights = {}
     for (const [id, v] of Object.entries(weights)) if (isCoarseId(id) && v && v > 0) out[id] = v
     return out
   }
-  const sums = new Map<MuscleId, number>()
-  let top = 0
   for (const [id, v] of Object.entries(weights)) {
     if (!v || v <= 0 || !(isCoarseId(id) || isDetailedId(id))) continue
-    top = Math.max(top, v)
     const parent = parentOf(id)
-    sums.set(parent, (sums.get(parent) ?? 0) + v)
+    out[parent] = tidy(Math.max(out[parent] ?? 0, v))
   }
-  return rescale(sums, top)
+  return out
 }
 
 /**
- * 細かい筋肉として数える形にする。部位の鍵は、既定の割合（split）で属する細かい筋肉に配り、
- * いちばん大きい筋肉が元の最大値（ふつうは 1）になるように全体を直す。
+ * 細かい筋肉として数える形にする。部位の鍵は、部位でいちばん割合（split）の大きい筋肉に部位の値をそのまま、
+ * ほかの筋肉には split ÷ いちばん大きい split を掛けた値を配り、いちばん大きい筋肉が元の最大値（ふつうは 1）
+ * になるように全体を直す。
  * 例: { biceps: 1 } → 長頭 1、短頭 1、上腕筋 0.94。各頭がそれぞれ 1 セットぶん刺激を受けた、と数える。
  */
 export function toDetailed(weights: Weights): DetailedWeights {
@@ -276,7 +275,11 @@ export function toDetailed(weights: Weights): DetailedWeights {
     if (isDetailedId(id)) {
       add(id, v)
     } else if (isCoarseId(id)) {
-      for (const child of childrenOf(id)) if (child.split > 0) add(child.id, v * child.split)
+      // 部位でいちばん割合の大きい筋肉に部位の値をそのまま、ほかの筋肉には割合に比べたぶんを配る
+      // （toCoarse は部位の中のいちばん大きい値を取るので、部位 → 細かい筋肉 → 部位で元に戻る）
+      const children = childrenOf(id).filter((c) => c.split > 0)
+      const maxSplit = Math.max(0, ...children.map((c) => c.split))
+      for (const child of children) add(child.id, (v * child.split) / maxSplit)
     } else {
       continue
     }

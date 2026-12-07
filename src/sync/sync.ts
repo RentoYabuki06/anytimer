@@ -78,7 +78,7 @@ export function exerciseFromRemote(r: RemoteExercise): ExerciseRow {
 //
 // 部位だけの紐付けは、従来どおり {"lats": 1, "biceps": 0.5} のまま送る。
 // 細かい筋肉を含む紐付け（マニアモード）は、部位にまとめた値を表に置き、元の内容を "_detail" に入れて送る。
-//   例: {"biceps": 1, "forearms": 0.54, "_detail": {"brachialis": 1, "brachioradialis": 0.93, ...}}
+//   例: {"biceps": 1, "forearms": 0.93, "_detail": {"brachialis": 1, "brachioradialis": 0.93, ...}}
 // こうすると、細かい筋肉を知らない古い版のアプリも、表の部位の値で正しく数えられる
 // （古い版は知らない鍵を数えず、編集しても "_detail" をそのまま残す）。
 // 古い版が部位の値を書き換えたときは、表の値と "_detail" が合わなくなるので、表の値を正とする。

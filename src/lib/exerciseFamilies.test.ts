@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PRESET_EXERCISES } from '../db/presets'
 import { EXERCISE_FAMILIES, familyOf, groupByFamily } from './exerciseFamilies'
-import { suggestMuscles } from './muscleDictionary'
+import { DICTIONARY, suggestMuscles } from './muscleDictionary'
 
 const presetById = new Map(PRESET_EXERCISES.map((p) => [p.id, p]))
 const idOf = (name: string) => PRESET_EXERCISES.find((p) => p.name === name)!.id
@@ -61,12 +61,40 @@ describe('種目のファミリー', () => {
       const { source } = suggestMuscles({ name, bodyPart: 'その他' })
       return source.kind === 'dictionary' ? source.name : null
     }
-    expect(entry('ローバースクワット')).toBe('スクワット')
-    expect(entry('ボックススクワット')).toBe('スクワット')
-    expect(entry('トラップバーデッドリフト')).toBe('デッドリフト')
-    expect(entry('片足レッグプレス')).toBe('レッグプレス')
+    // 研究の割合が標準と同じものは、別名のまま
+    expect(entry('ハイバースクワット')).toBe('スクワット')
+    expect(entry('45度レッグプレス')).toBe('レッグプレス')
     expect(entry('シーテッドレッグカール')).toBe('レッグカール')
-    expect(entry('スプリットスクワット')).toBe('ブルガリアンスクワット')
+    expect(entry('バーベルカール')).toBe('アームカール')
+    // 研究の割合（や根拠）が違うので、辞書で分けたもの
+    expect(entry('ローバースクワット')).toBe('ローバースクワット')
+    expect(entry('ボックススクワット')).toBe('ボックススクワット')
+    expect(entry('トラップバーデッドリフト')).toBe('トラップバーデッドリフト')
+    expect(entry('ヘックスバーデッドリフト')).toBe('トラップバーデッドリフト')
+    expect(entry('片足レッグプレス')).toBe('片足レッグプレス')
+    expect(entry('スプリットスクワット')).toBe('スプリットスクワット')
+    expect(entry('ブルガリアンスプリットスクワット')).toBe('ブルガリアンスクワット')
+    expect(entry('リバースランジ')).toBe('バックランジ')
+    expect(entry('ハンギングニーレイズ')).toBe('ハンギングレッグレイズ')
+  })
+
+  it('プリセットはすべて辞書に当たり、同じ名前の種目が辞書にあればそれに当たる', () => {
+    const names = new Set(DICTIONARY.map((d) => d.name))
+    /** 辞書に同じ名前が無いプリセットと、当たる辞書の種目（別名で引く） */
+    const byAlias: Record<string, string> = {
+      ハイバースクワット: 'スクワット',
+      '45度レッグプレス': 'レッグプレス',
+      シーテッドレッグカール: 'レッグカール',
+      バーベルカール: 'アームカール',
+      オーバーヘッドエクステンション: 'トライセプスエクステンション',
+      スミスマシンショルダープレス: 'マシンショルダープレス',
+    }
+    for (const p of PRESET_EXERCISES) {
+      const { source } = suggestMuscles(p)
+      expect(source.kind, p.name).toBe('dictionary')
+      const got = source.kind === 'dictionary' ? source.name : null
+      expect(got, p.name).toBe(names.has(p.name) ? p.name : byAlias[p.name])
+    }
   })
 })
 
