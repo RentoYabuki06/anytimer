@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useApp, useExercises } from '../app/context'
+import { useApp, useExercises, useManiacMode } from '../app/context'
 import { addExercise, saveMuscleOverride, type ExerciseRow, type SetRow } from '../db'
 import { BODY_PARTS } from '../db/presets'
 import { familyOf, groupByFamily, type ExerciseFamily } from '../lib/exerciseFamilies'
 import { searchDictionary, sourceLabel, suggestMuscles } from '../lib/muscleDictionary'
-import { describeWeights, sameWeights, type Weights } from '../lib/muscles'
+import { describeWeights, equivalentWeights, type Weights } from '../lib/muscles'
 import { ExerciseIcon } from './ExercisePhoto'
 import { MuscleChips } from './MuscleEditor'
 import { Button, Sheet } from './ui'
@@ -22,6 +22,7 @@ export function ExercisePicker({
   onClose: () => void
 }) {
   const { db, userId } = useApp()
+  const maniac = useManiacMode()
   const exercises = useExercises()
   const [query, setQuery] = useState('')
   /** 新しい種目の部位。null なら辞書の候補（なければ先頭の部位）を使う */
@@ -95,7 +96,7 @@ export function ExercisePicker({
 
   const create = async () => {
     const id = await addExercise(db, userId, { name: q, bodyPart })
-    if (!sameWeights(muscles, suggestion.weights)) await saveMuscleOverride(db, id, muscles)
+    if (!equivalentWeights(muscles, suggestion.weights)) await saveMuscleOverride(db, id, muscles)
     onPick(id)
   }
 
@@ -215,7 +216,7 @@ export function ExercisePicker({
                 <MuscleChips weights={muscles} onChange={setChosenMuscles} />
               </div>
             ) : (
-              <p>{describeWeights(muscles)}</p>
+              <p>{describeWeights(muscles, maniac)}</p>
             )}
           </div>
 

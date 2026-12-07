@@ -242,6 +242,12 @@ describe('同期で使う書き込み', () => {
       await expect(upsert(B, '{"abs": 1}')).rejects.toThrow(/row-level security/)
       const mine = await db.query<{ weights: Record<string, number> }>(`select weights from public.exercise_muscles`)
       expect(mine.rows).toEqual([{ weights: { triceps: 1, chestLower: 0.5 } }])
+      // マニアモードの細かい紐付け（src/sync/sync.ts の encodeWeights の形）も、移行なしでそのまま入る
+      const detailed = { chestLower: 1, triceps: 0.41, _detail: { pecSternal: 1, tricepsLateral: 0.33 } }
+      await upsert(A, JSON.stringify(detailed))
+      const after = await db.query<{ weights: unknown }>(`select weights from public.exercise_muscles`)
+      expect(after.rows).toEqual([{ weights: detailed }])
+      await upsert(A, '{"triceps": 1, "chestLower": 0.5}')
     })
     await as(B, async () => {
       const seen = await db.query(`select * from public.exercise_muscles`)

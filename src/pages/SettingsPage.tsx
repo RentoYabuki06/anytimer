@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { useApp, usePendingCount, useProfile, useSyncState, useToday } from '../app/context'
+import { useApp, useManiacMode, usePendingCount, useProfile, useSyncState, useToday } from '../app/context'
 import { ExerciseMuscleManager } from '../components/MuscleEditor'
 import { Button, Card, PageTitle } from '../components/ui'
-import { saveProfile } from '../db'
+import { saveManiacMode, saveProfile } from '../db'
 import { clearMockData, MOCK_ID_PREFIX, seedMockData } from '../db/seed'
 import { supabase } from '../lib/supabase'
 
@@ -14,6 +14,7 @@ export function SettingsPage() {
   const profile = useProfile()
   const syncState = useSyncState()
   const pending = usePendingCount()
+  const maniac = useManiacMode()
   const todayYmd = useToday()
   const mockCount = useLiveQuery(() => db.sets.where('id').startsWith(MOCK_ID_PREFIX).count(), [db]) ?? 0
   /** 表示名の編集中の文字列。null なら保存済みの名前を出す */
@@ -101,6 +102,31 @@ export function SettingsPage() {
           紐付けを見る・変える
         </Button>
       </Card>
+      <Card>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-bold" id="maniac-mode-label">
+            マニアモード
+          </h2>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={maniac}
+            aria-labelledby="maniac-mode-label"
+            className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${maniac ? 'bg-muscle' : 'bg-surface-2'}`}
+            onClick={() => saveManiacMode(db, !maniac)}
+          >
+            <span
+              className={`absolute left-1 top-1 h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                maniac ? 'translate-x-6' : ''
+              }`}
+            />
+          </button>
+        </div>
+        <p className="pt-2 text-xs text-muted">
+          筋肉を、上腕筋・腕橈骨筋・上腕二頭筋（長頭）のように約 45 の細かい筋肉に分けて数えます。成長タブの一覧、種目の詳細（使う割合を % で表示）、紐付けの編集が細かくなります。切ると、いままでどおり部位ごとにまとめて表示します（細かく直した紐付けは残ります）。この設定はこの端末だけに保存されます。
+        </p>
+      </Card>
+
       {managingMuscles && <ExerciseMuscleManager onClose={() => setManagingMuscles(false)} />}
 
       {error && <p className="px-1 text-danger">{error}</p>}

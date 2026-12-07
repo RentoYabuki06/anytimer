@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EntityTable } from 'dexie'
 import { saveProfile, type AppDb, type ExerciseRow, type MuscleOverrideRow, type SetRow } from '../db'
-import type { Weights } from '../lib/muscles'
+import { isCoarseId, isDetailedId, toCoarse, type Weights } from '../lib/muscleTaxonomy'
 
 // 同期の考え方
 // - 自分の記録は端末内 DB が正本。書き込みは dirty = 1 を立てて即座に終わる。
@@ -37,7 +37,7 @@ interface RemoteExercise {
 
 interface RemoteMuscleOverride {
   exercise_id: string
-  weights: Weights
+  weights: RemoteWeights
   updated_at: string
   deleted_at: string | null
 }
@@ -73,8 +73,57 @@ export function exerciseFromRemote(r: RemoteExercise): ExerciseRow {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 紐付けの weights（exercise_muscles.weights、jsonb）の形
+//
+// 部位だけの紐付けは、従来どおり {"lats": 1, "biceps": 0.5} のまま送る。
+// 細かい筋肉を含む紐付け（マニアモード）は、部位にまとめた値を表に置き、元の内容を "_detail" に入れて送る。
+//   例: {"biceps": 1, "forearms": 0.54, "_detail": {"brachialis": 1, "brachioradialis": 0.93, ...}}
+// こうすると、細かい筋肉を知らない古い版のアプリも、表の部位の値で正しく数えられる
+// （古い版は知らない鍵を数えず、編集しても "_detail" をそのまま残す）。
+// 古い版が部位の値を書き換えたときは、表の値と "_detail" が合わなくなるので、表の値を正とする。
+// ---------------------------------------------------------------------------
+
+/** サーバーの weights の中で、細かい紐付けを入れておく鍵 */
+export const DETAIL_KEY = '_detail'
+
+export type RemoteWeights = Record<string, number | Record<string, number>>
+
+/** 古い版が丸めずに扱えるよう、表に置く部位の値は小数 2 桁にする */
+const round2 = (v: number) => Math.round(v * 100) / 100
+
+function numericEntries(value: unknown): Weights {
+  const out: Record<string, number> = {}
+  if (!value || typeof value !== 'object') return out
+  for (const [k, v] of Object.entries(value)) if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
+  return out as Weights
+}
+
+function coarseSummary(weights: Weights): Record<string, number> {
+  return Object.fromEntries(Object.entries(toCoarse(weights)).map(([k, v]) => [k, round2(v)]))
+}
+
+/** 端末の紐付け → サーバーに送る weights */
+export function encodeWeights(weights: Weights): RemoteWeights {
+  if (!Object.keys(weights).some(isDetailedId)) return { ...weights } as RemoteWeights
+  return { ...coarseSummary(weights), [DETAIL_KEY]: { ...weights } as Record<string, number> }
+}
+
+/** サーバーの weights → 端末の紐付け */
+export function decodeWeights(remote: RemoteWeights | null | undefined): Weights {
+  const top = numericEntries(remote)
+  const detail = remote?.[DETAIL_KEY]
+  if (!detail || typeof detail !== 'object') return top
+  const original = numericEntries(detail)
+  const expected = coarseSummary(original)
+  const shown: Record<string, number> = Object.fromEntries(Object.entries(top).filter(([k]) => isCoarseId(k)))
+  const keys = new Set([...Object.keys(expected), ...Object.keys(shown)])
+  const unchanged = [...keys].every((k) => Math.abs((expected[k] ?? 0) - (shown[k] ?? 0)) < 0.006)
+  return unchanged ? original : top
+}
+
 export function muscleOverrideFromRemote(r: RemoteMuscleOverride): MuscleOverrideRow {
-  return { id: r.exercise_id, weights: r.weights, updatedAt: r.updated_at, deletedAt: r.deleted_at, dirty: 0, rev: 0 }
+  return { id: r.exercise_id, weights: decodeWeights(r.weights), updatedAt: r.updated_at, deletedAt: r.deleted_at, dirty: 0, rev: 0 }
 }
 
 type SyncRow = { id: string; dirty: 0 | 1; rev: number }
@@ -125,7 +174,7 @@ async function pushAll(db: AppDb, sb: SupabaseClient, userId: string) {
   for (let i = 0; i < overrides.length; i += PUSH_CHUNK) {
     const chunk = overrides.slice(i, i + PUSH_CHUNK)
     const { error } = await sb.from('exercise_muscles').upsert(
-      chunk.map((o) => ({ user_id: userId, exercise_id: o.id, weights: o.weights, deleted_at: o.deletedAt })),
+      chunk.map((o) => ({ user_id: userId, exercise_id: o.id, weights: encodeWeights(o.weights), deleted_at: o.deletedAt })),
       { onConflict: 'user_id,exercise_id' },
     )
     if (error) throw new Error(`種目と筋肉の紐付けの送信に失敗: ${error.message}`)

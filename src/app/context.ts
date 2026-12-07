@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import { DEFAULT_PROFILE, getProfile, type AppDb, type ExerciseRow, type Profile, type SetRow } from '../db'
+import { DEFAULT_PROFILE, getManiacMode, getProfile, type AppDb, type ExerciseRow, type Profile, type SetRow } from '../db'
 import type { Weights } from '../lib/muscles'
 import { today, type Ymd } from '../lib/date'
 import type { SyncEngine, SyncState } from '../sync/sync'
@@ -56,7 +56,13 @@ export function useExercises(): ExerciseRow[] {
   return useLiveQuery(async () => (await db.exercises.toArray()).filter((e) => !e.deletedAt), [db]) ?? []
 }
 
-const NO_OVERRIDES = new Map<string, Weights>()
+/** マニアモード（細かい筋肉ごとに見る・紐付ける）が入っているか。読み込み中は切ってある扱い */
+export function useManiacMode(): boolean {
+  const { db } = useApp()
+  return useLiveQuery(() => getManiacMode(db), [db]) ?? false
+}
+
+const NO_OVERRIDES =new Map<string, Weights>()
 
 /** 利用者が決めた、種目の id → 筋肉の紐付け */
 export function useMuscleOverrides(): Map<string, Weights> {
