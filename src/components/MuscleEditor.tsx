@@ -5,13 +5,16 @@ import { useState } from 'react'
 import { useApp, useExercises, useManiacMode, useMuscleOverrides } from '../app/context'
 import { clearMuscleOverride, saveMuscleOverride } from '../db'
 import { BODY_PARTS } from '../db/presets'
-import { sourceLabel, suggestMuscles } from '../lib/muscleDictionary'
+import { useT } from '../i18n'
+import { bodyPartName, exerciseName, muscleName, nameMatches } from '../i18n/names'
+import { suggestMuscles } from '../lib/muscleDictionary'
 import {
   describeWeights,
   equivalentWeights,
   MUSCLES,
   normalizeDetailed,
   sameWeights,
+  sourceLabel,
   toCoarseSteps,
   toDetailed,
   type DetailedMuscleId,
@@ -32,6 +35,7 @@ export function MuscleChips({ weights, onChange }: { weights: Weights; onChange:
 
 /** 部位ごとのチップ。タップするたびに なし → 主 → 補助 → なし と切り替わる */
 function CoarseMuscleChips({ weights, onChange }: { weights: Weights; onChange: (weights: Weights) => void }) {
+  const t = useT()
   // 細かい筋肉の紐付け（マニアモードで作ったもの）は、部位にまとめて主か補助に丸めて見せる
   const shown = toCoarseSteps(weights)
   const converted = !sameWeights(shown, weights)
@@ -48,13 +52,11 @@ function CoarseMuscleChips({ weights, onChange }: { weights: Weights; onChange: 
   return (
     <div className="flex flex-col gap-2">
       {converted && (
-        <p className="text-xs text-muted">
-          細かい筋肉ごとの割合で紐付けてあります（研究にもとづく候補や、マニアモードで直したもの）。ここで変えると、部位ごとの紐付けに置き換わります（細かく直すには、設定でマニアモードを入れてください）。
-        </p>
+        <p className="text-xs text-muted">{t('muscleEditor.converted')}</p>
       )}
       {groups.map((group) => (
         <div key={group} className="flex items-start gap-2">
-          <span className="w-8 shrink-0 pt-2 text-xs text-muted">{group}</span>
+          <span className="w-8 shrink-0 pt-2 text-xs text-muted">{bodyPartName(group, t.lang)}</span>
           <div className="flex flex-wrap gap-1.5">
             {visible
               .filter((m) => m.group === group)
@@ -64,7 +66,16 @@ function CoarseMuscleChips({ weights, onChange }: { weights: Weights; onChange: 
                   <button
                     key={m.id}
                     type="button"
-                    aria-label={`${m.name}: ${value === 1 ? '主に使う' : value === 0.5 ? '補助で使う' : '使わない'}`}
+                    aria-label={t('muscleEditor.chip', {
+                      name: muscleName(m.id, t.lang),
+                      state: t(
+                        value === 1
+                          ? 'muscleEditor.stateMain'
+                          : value === 0.5
+                            ? 'muscleEditor.stateAssist'
+                            : 'muscleEditor.stateNone',
+                      ),
+                    })}
                     className={`min-h-9 rounded-full border px-3 text-sm ${
                       value === 1
                         ? 'border-muscle bg-muscle font-bold text-white'
@@ -74,17 +85,19 @@ function CoarseMuscleChips({ weights, onChange }: { weights: Weights; onChange: 
                     }`}
                     onClick={() => cycle(m.id)}
                   >
-                    {m.name}
-                    {value > 0 && <span className="pl-1 text-xs font-normal">{value === 1 ? '主' : '補助'}</span>}
+                    {muscleName(m.id, t.lang)}
+                    {value > 0 && (
+                      <span className="pl-1 text-xs font-normal">
+                        {value === 1 ? t('muscleEditor.main') : t('muscleEditor.assist')}
+                      </span>
+                    )}
                   </button>
                 )
               })}
           </div>
         </div>
       ))}
-      <p className="text-xs text-muted">
-        タップするたびに「主 → 補助 → なし」と切り替わります。主は 1 セット、補助は 0.5 セットと数えます。
-      </p>
+      <p className="text-xs text-muted">{t('muscleEditor.coarseHelp')}</p>
     </div>
   )
 }
@@ -95,6 +108,7 @@ const formatValue = (v: number) => String(Math.round(v * 100) / 100)
 
 /** 細かい筋肉ごとに値を選ぶ。部位の見出しでたたむ */
 function DetailedMuscleSteps({ weights, onChange }: { weights: Weights; onChange: (weights: Weights) => void }) {
+  const t = useT()
   // 部位の紐付け（辞書の候補など）は、既定の割合で細かい筋肉に配って見せる
   const detailed = toDetailed(weights)
   const total = Object.values(detailed).reduce((a, b) => a + b, 0)
@@ -130,8 +144,8 @@ function DetailedMuscleSteps({ weights, onChange }: { weights: Weights; onChange
               className="flex min-h-11 w-full items-center gap-2 text-left active:bg-surface-2"
               onClick={() => toggle(m.id)}
             >
-              <span className="w-6 shrink-0 text-xs text-muted">{m.group}</span>
-              <span className={`flex-1 ${used.length > 0 ? 'font-bold' : ''}`}>{m.name}</span>
+              <span className="w-6 shrink-0 text-xs text-muted">{bodyPartName(m.group, t.lang)}</span>
+              <span className={`flex-1 ${used.length > 0 ? 'font-bold' : ''}`}>{muscleName(m.id, t.lang)}</span>
               {used.length > 0 && (
                 <span className="tabular text-xs text-muscle">
                   {Math.round((used.reduce((a, c) => a + valueOf(c.id), 0) / total) * 100)}%
@@ -149,15 +163,15 @@ function DetailedMuscleSteps({ weights, onChange }: { weights: Weights; onChange
                   return (
                     <li key={c.id} className="flex flex-col gap-1 py-1.5 pl-8">
                       <span className="flex items-baseline justify-between gap-2 text-sm">
-                        <span>{c.name}</span>
+                        <span>{muscleName(c.id, t.lang)}</span>
                         {value > 0 && (
                           <span className="tabular shrink-0 text-xs text-muted">
-                            {!onStep && `${formatValue(value)}・`}
+                            {!onStep && formatValue(value) + t('common.dotSep')}
                             {Math.round((value / total) * 100)}%
                           </span>
                         )}
                       </span>
-                      <span role="group" aria-label={`${c.name}をどれだけ使うか`} className="flex gap-1">
+                      <span role="group" aria-label={t('muscleEditor.stepGroup', { name: muscleName(c.id, t.lang) })} className="flex gap-1">
                         {STEPS.map((step) => {
                           const active = Math.abs(step - value) < 0.005
                           return (
@@ -174,7 +188,7 @@ function DetailedMuscleSteps({ weights, onChange }: { weights: Weights; onChange
                               }`}
                               onClick={() => choose(c.id, step)}
                             >
-                              {step === 0 ? 'なし' : formatValue(step)}
+                              {step === 0 ? t('muscleEditor.none') : formatValue(step)}
                             </button>
                           )
                         })}
@@ -187,9 +201,7 @@ function DetailedMuscleSteps({ weights, onChange }: { weights: Weights; onChange
           </div>
         )
       })}
-      <p className="pt-2 text-xs text-muted">
-        いちばん多く使う筋肉を 1 にし、ほかの筋肉はそれと比べてどれだけ使うかを選びます。1 セットを、値のぶんだけのセットとして数えます（1 なら 1 セット、0.5 なら 0.5 セット）。% は値 ÷ 値の合計です。
-      </p>
+      <p className="pt-2 text-xs text-muted">{t('muscleEditor.detailedHelp')}</p>
     </div>
   )
 }
@@ -203,6 +215,7 @@ export function MuscleEditor({
   onClose: () => void
 }) {
   const { db } = useApp()
+  const t = useT()
   const override = useMuscleOverrides().get(exercise.id)
   const suggestion = suggestMuscles(exercise)
   /** 編集中の内容。null なら保存済みの内容（なければ候補）を出す */
@@ -218,19 +231,19 @@ export function MuscleEditor({
   }
 
   return (
-    <Sheet title={exercise.name} onClose={onClose}>
+    <Sheet title={exerciseName(exercise.name, t.lang)} onClose={onClose}>
       <p className="pb-3 text-xs text-muted">
-        候補: {sourceLabel(suggestion.source, exercise.bodyPart)}
-        {suggestion.research && '（研究にもとづく割合）'}
-        {!atSuggestion && '（いまは候補から変えてあります）'}
+        {t('muscleEditor.suggestion', { source: sourceLabel(suggestion.source, exercise.bodyPart, t) })}
+        {suggestion.research && t('muscleEditor.fromResearch')}
+        {!atSuggestion && t('muscleEditor.changed')}
       </p>
       <MuscleChips weights={weights} onChange={setDraft} />
       <div className="flex gap-2 pb-2 pt-4">
         <Button className="flex-1" disabled={atSuggestion} onClick={() => setDraft(suggestion.weights)}>
-          候補に戻す
+          {t('muscleEditor.reset')}
         </Button>
         <Button variant="primary" className="flex-1" onClick={save}>
-          保存する
+          {t('common.save')}
         </Button>
       </div>
     </Sheet>
@@ -242,6 +255,7 @@ export function ExerciseMuscleManager({ onClose }: { onClose: () => void }) {
   const exercises = useExercises()
   const overrides = useMuscleOverrides()
   const maniac = useManiacMode()
+  const t = useT()
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const editing = exercises.find((e) => e.id === editingId)
@@ -249,23 +263,23 @@ export function ExerciseMuscleManager({ onClose }: { onClose: () => void }) {
   const q = query.trim()
   const groups = BODY_PARTS.map((part) => ({
     part,
-    items: exercises.filter((e) => e.bodyPart === part && e.name.includes(q)),
+    items: exercises.filter((e) => e.bodyPart === part && nameMatches(e.name, exerciseName(e.name, t.lang), q)),
   })).filter((g) => g.items.length > 0)
 
   return (
     <>
-      <Sheet title="種目と筋肉の紐付け" onClose={onClose}>
+      <Sheet title={t('mapping.title')} onClose={onClose}>
         <input
           type="search"
-          aria-label="種目を検索"
-          placeholder="種目を検索"
+          aria-label={t('picker.search')}
+          placeholder={t('picker.search')}
           className="mb-2 min-h-12 w-full rounded-xl bg-surface-2 px-4 outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         {groups.map((g) => (
           <div key={g.part}>
-            <h3 className="pt-3 text-xs font-bold text-muted">{g.part}</h3>
+            <h3 className="pt-3 text-xs font-bold text-muted">{bodyPartName(g.part, t.lang)}</h3>
             <ul>
               {g.items.map((e) => {
                 const override = overrides.get(e.id)
@@ -277,11 +291,11 @@ export function ExerciseMuscleManager({ onClose }: { onClose: () => void }) {
                       onClick={() => setEditingId(e.id)}
                     >
                       <span className="flex items-baseline justify-between gap-2">
-                        <span>{e.name}</span>
-                        {override && <span className="shrink-0 text-xs text-muscle">変更済み</span>}
+                        <span>{exerciseName(e.name, t.lang)}</span>
+                        {override && <span className="shrink-0 text-xs text-muscle">{t('mapping.edited')}</span>}
                       </span>
                       <span className="block text-xs text-muted">
-                        {describeWeights(override ?? suggestMuscles(e).weights, maniac)}
+                        {describeWeights(override ?? suggestMuscles(e).weights, maniac, t)}
                       </span>
                     </button>
                   </li>
@@ -290,7 +304,7 @@ export function ExerciseMuscleManager({ onClose }: { onClose: () => void }) {
             </ul>
           </div>
         ))}
-        {groups.length === 0 && <p className="py-6 text-center text-muted">該当なし</p>}
+        {groups.length === 0 && <p className="py-6 text-center text-muted">{t('common.noMatch')}</p>}
       </Sheet>
       {editing && <MuscleEditor key={editing.id} exercise={editing} onClose={() => setEditingId(null)} />}
     </>

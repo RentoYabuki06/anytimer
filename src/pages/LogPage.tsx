@@ -5,7 +5,9 @@ import { ExerciseIcon } from '../components/ExercisePhoto'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { Button, Card, Sheet, Stepper } from '../components/ui'
 import { addSet, copyDay, deleteSet, updateSet, type SetRow } from '../db'
-import { addDays, formatDay, formatShort, weekday, weekdayName, type Ymd } from '../lib/date'
+import { useT } from '../i18n'
+import { exerciseName } from '../i18n/names'
+import { addDays, formatDay, formatShort, weekday, type Ymd } from '../lib/date'
 import { e1rm } from '../lib/metrics'
 
 type Editor =
@@ -22,6 +24,8 @@ function bestE1rm(sets: SetRow[]): number {
 
 export function LogPage() {
   const { db } = useApp()
+  const t = useT()
+  const lang = t.lang
   const todayYmd = useToday()
   // 開いている日は URL（/log?date=YYYY-MM-DD）に持つ。ホームのカレンダーから来たときにその日を開き、
   // 種目の詳細から戻ったときにも同じ日に戻る
@@ -36,6 +40,11 @@ export function LogPage() {
   const [editor, setEditor] = useState<Editor | null>(null)
 
   const exerciseById = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
+  /** 画面に出す種目名。見つからなければ fallback */
+  const nameOf = (id: string, fallback: string) => {
+    const name = exerciseById.get(id)?.name
+    return name === undefined ? fallback : exerciseName(name, lang)
+  }
 
   /** 種目ごとの全履歴（日付、記録時刻の昇順） */
   const history = useMemo(() => {
@@ -112,25 +121,25 @@ export function LogPage() {
       <header className="flex items-center justify-between pb-3 pt-2">
         <button
           type="button"
-          aria-label="前の日"
+          aria-label={t('log.prevDay')}
           className="h-11 w-11 rounded-xl text-2xl text-muted active:bg-surface-2"
           onClick={() => setDate(addDays(date, -1))}
         >
           ‹
         </button>
         <div className="text-center">
-          <h1 className="text-xl font-bold">{isToday ? '今日' : formatDay(date)}</h1>
+          <h1 className="text-xl font-bold">{isToday ? t('common.today') : formatDay(date, lang)}</h1>
           {isToday ? (
-            <div className="text-sm text-muted">{formatDay(date)}</div>
+            <div className="text-sm text-muted">{formatDay(date, lang)}</div>
           ) : (
             <button type="button" className="text-sm text-accent" onClick={() => setDate(todayYmd)}>
-              今日に戻る
+              {t('log.backToToday')}
             </button>
           )}
         </div>
         <button
           type="button"
-          aria-label="次の日"
+          aria-label={t('log.nextDay')}
           className="h-11 w-11 rounded-xl text-2xl text-muted active:bg-surface-2 disabled:opacity-30"
           disabled={date >= todayYmd}
           onClick={() => setDate(addDays(date, 1))}
@@ -149,22 +158,25 @@ export function LogPage() {
             <Card key={exerciseId}>
               <Link
                 to={`/exercise/${exerciseId}`}
-                aria-label={`${exerciseById.get(exerciseId)?.name ?? '種目'}の詳細`}
+                aria-label={t('log.details', { name: nameOf(exerciseId, t('common.exercise')) })}
                 className="flex items-center gap-3 active:opacity-70"
               >
                 <ExerciseIcon exercise={exerciseById.get(exerciseId)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="truncate font-bold">{exerciseById.get(exerciseId)?.name ?? '（不明な種目）'}</h2>
+                    <h2 className="truncate font-bold">{nameOf(exerciseId, t('exercise.unknown'))}</h2>
                     {isRecord && (
                       <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-good">
-                        ▲ 自己ベスト更新
+                        {t('common.newPr')}
                       </span>
                     )}
                   </div>
                   {prev.length > 0 && (
                     <p className="tabular truncate pt-0.5 text-xs text-muted">
-                      前回 {formatShort(prev[0].performedOn)}: {prev.map((s) => `${s.weightKg}×${s.reps}`).join(' · ')}
+                      {t('log.previous', {
+                        date: formatShort(prev[0].performedOn, lang),
+                        sets: prev.map((s) => `${s.weightKg}×${s.reps}`).join(' · '),
+                      })}
                     </p>
                   )}
                 </div>
@@ -177,7 +189,7 @@ export function LogPage() {
                   <button
                     key={s.id}
                     type="button"
-                    aria-label={`${i + 1}セット目 ${label(s)} を修正`}
+                    aria-label={t('log.editSet', { n: i + 1, set: label(s) })}
                     className="tabular rounded-lg border border-border px-3 py-2 text-sm active:bg-surface-2"
                     onClick={() => setEditor({ kind: 'edit', set: s, weightKg: s.weightKg, reps: s.reps })}
                   >
@@ -201,7 +213,7 @@ export function LogPage() {
                     setEditor({ kind: 'add', exerciseId, weightKg: last.weightKg, reps: last.reps })
                   }
                 >
-                  変えて追加
+                  {t('log.addChanged')}
                 </Button>
               </div>
             </Card>
@@ -210,10 +222,10 @@ export function LogPage() {
 
         {allSets !== undefined && groups.length === 0 && (
           <Card className="text-center">
-            <p className="py-2 text-muted">この日の記録はまだありません。</p>
+            <p className="py-2 text-muted">{t('log.noRecords')}</p>
             {copySources.map((source) => (
               <Button key={source} className="mt-2 w-full" onClick={() => copyDay(db, source, date)}>
-                {formatShort(source)}（{weekdayName(source)}）のメニューを複製
+                {t('log.copyMenu', { day: formatDay(source, lang) })}
               </Button>
             ))}
           </Card>
@@ -226,7 +238,7 @@ export function LogPage() {
           className="w-full shadow-lg"
           onClick={() => setPicking(true)}
         >
-          ＋ 種目を追加
+          {t('log.addExercise')}
         </Button>
       </div>
 
@@ -244,12 +256,12 @@ export function LogPage() {
 
       {editor && (
         <Sheet
-          title={exerciseById.get(editor.kind === 'add' ? editor.exerciseId : editor.set.exerciseId)?.name ?? ''}
+          title={nameOf(editor.kind === 'add' ? editor.exerciseId : editor.set.exerciseId, '')}
           onClose={() => setEditor(null)}
         >
           <div className="flex flex-col gap-5 pb-2 pt-2">
             <Stepper
-              label="重量"
+              label={t('log.weight')}
               unit="kg"
               value={editor.weightKg}
               step={2.5}
@@ -258,8 +270,8 @@ export function LogPage() {
               onChange={(weightKg) => setEditor({ ...editor, weightKg })}
             />
             <Stepper
-              label="回数"
-              unit="回"
+              label={t('log.reps')}
+              unit={t('unit.reps')}
               value={editor.reps}
               step={1}
               min={1}
@@ -267,7 +279,7 @@ export function LogPage() {
               onChange={(reps) => setEditor({ ...editor, reps: Math.round(reps) })}
             />
             <Button variant="primary" className="w-full text-lg" onClick={save}>
-              {editor.kind === 'add' ? '記録する' : '保存する'}
+              {editor.kind === 'add' ? t('log.record') : t('common.save')}
             </Button>
             {editor.kind === 'edit' && (
               <Button
@@ -278,7 +290,7 @@ export function LogPage() {
                   setEditor(null)
                 }}
               >
-                このセットを削除
+                {t('log.deleteSet')}
               </Button>
             )}
           </div>

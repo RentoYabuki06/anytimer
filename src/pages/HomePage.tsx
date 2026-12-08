@@ -4,18 +4,19 @@ import { useAllSets, useExercises, useToday } from '../app/context'
 import { ExerciseIcon } from '../components/ExercisePhoto'
 import { Button, Card } from '../components/ui'
 import type { SetRow } from '../db'
+import { useT } from '../i18n'
+import { exerciseName } from '../i18n/names'
 import {
   addDays,
   addMonths,
   formatDay,
   formatMonth,
   monthStart,
+  weekdayLabels,
   weekStart,
   type Ymd,
 } from '../lib/date'
 import { e1rm, formatKg, sumInRange, volumeByDay } from '../lib/metrics'
-
-const WEEKDAY_LABELS = ['月', '火', '水', '木', '金', '土', '日']
 
 /** 1000 kg 以上はトンで表す。例: 4800 → "4.8 t" */
 function formatLoad(kg: number): { value: string; unit: string } {
@@ -37,6 +38,8 @@ function Stat({ label, kg }: { label: string; kg: number }) {
 
 export function HomePage() {
   const navigate = useNavigate()
+  const t = useT()
+  const lang = t.lang
   const todayYmd = useToday()
   const allSets = useAllSets()
   const exercises = useExercises()
@@ -76,6 +79,10 @@ export function HomePage() {
   }, [sets, selected])
 
   const isToday = selected === todayYmd
+  const exerciseLabel = (id: string) => {
+    const name = exerciseById.get(id)?.name
+    return name === undefined ? t('exercise.unknown') : exerciseName(name, lang)
+  }
   const isCurrentMonth = month === monthStart(todayYmd)
 
   if (allSets === undefined) return null
@@ -86,16 +93,16 @@ export function HomePage() {
         <div className="flex items-center justify-between">
           <button
             type="button"
-            aria-label="前の月"
+            aria-label={t('home.prevMonth')}
             className="h-11 w-11 rounded-xl text-2xl text-muted active:bg-surface-2"
             onClick={() => setMonth(addMonths(month, -1))}
           >
             ‹
           </button>
-          <h1 className="text-xl font-bold">{formatMonth(month)}</h1>
+          <h1 className="text-xl font-bold">{formatMonth(month, lang)}</h1>
           <button
             type="button"
-            aria-label="次の月"
+            aria-label={t('home.nextMonth')}
             className="h-11 w-11 rounded-xl text-2xl text-muted active:bg-surface-2 disabled:opacity-30"
             disabled={isCurrentMonth}
             onClick={() => setMonth(nextMonth)}
@@ -105,8 +112,8 @@ export function HomePage() {
         </div>
 
         <div className="grid grid-cols-7 pt-2 text-center text-xs text-muted">
-          {WEEKDAY_LABELS.map((w) => (
-            <div key={w} className="py-1">
+          {weekdayLabels(lang).map((w, i) => (
+            <div key={i} className="py-1">
               {w}
             </div>
           ))}
@@ -121,7 +128,7 @@ export function HomePage() {
                 key={d}
                 type="button"
                 disabled={future}
-                aria-label={`${formatDay(d)}${didTrain ? ' トレーニングあり' : ''}`}
+                aria-label={didTrain ? t('calendar.dayTrained', { day: formatDay(d, lang) }) : formatDay(d, lang)}
                 aria-pressed={d === selected}
                 className="grid place-items-center py-0.5"
                 onClick={() => setSelected(d)}
@@ -142,32 +149,32 @@ export function HomePage() {
 
         <div className="tabular mt-3 flex items-end justify-between border-t border-border pt-3">
           <div>
-            <div className="text-xs text-muted">この月のトレーニング</div>
+            <div className="text-xs text-muted">{t('home.monthDays')}</div>
             <span className="text-3xl font-bold">{daysThisMonth}</span>
-            <span className="pl-1 text-sm text-muted">日</span>
+            <span className="pl-1 text-sm text-muted">{t('home.daysUnit', { n: daysThisMonth })}</span>
           </div>
           <div className="text-right">
-            <div className="text-xs text-muted">通算</div>
+            <div className="text-xs text-muted">{t('home.total')}</div>
             <span className="text-xl font-bold">{trained.size}</span>
-            <span className="pl-1 text-sm text-muted">日</span>
+            <span className="pl-1 text-sm text-muted">{t('home.daysUnit', { n: trained.size })}</span>
           </div>
         </div>
       </Card>
 
-      <section aria-label="総挙上量（重量 × 回数の合計）">
+      <section aria-label={t('home.volume')}>
         <div className="flex gap-2">
-          <Stat label="直近 7 日" kg={sumInRange(dailyVolume, addDays(todayYmd, -6), todayYmd)} />
-          <Stat label="直近 28 日" kg={sumInRange(dailyVolume, addDays(todayYmd, -27), todayYmd)} />
-          <Stat label="通算" kg={sumInRange(dailyVolume, '0000-01-01', todayYmd)} />
+          <Stat label={t('home.last7')} kg={sumInRange(dailyVolume, addDays(todayYmd, -6), todayYmd)} />
+          <Stat label={t('home.last28')} kg={sumInRange(dailyVolume, addDays(todayYmd, -27), todayYmd)} />
+          <Stat label={t('home.total')} kg={sumInRange(dailyVolume, '0000-01-01', todayYmd)} />
         </div>
-        <p className="px-1 pt-1 text-xs text-muted">総挙上量（重量 × 回数の合計）</p>
+        <p className="px-1 pt-1 text-xs text-muted">{t('home.volume')}</p>
       </section>
 
       <Card>
-        <h2 className="font-bold">{isToday ? '今日のメニュー' : `${formatDay(selected)} のメニュー`}</h2>
+        <h2 className="font-bold">{isToday ? t('home.todayMenu') : t('home.dayMenu', { day: formatDay(selected, lang) })}</h2>
         {menu.length === 0 ? (
           <p className="py-4 text-center text-muted">
-            {isToday ? '今日はまだ記録がありません。' : 'この日の記録はありません。'}
+            {isToday ? t('home.noRecordsToday') : t('home.noRecordsDay')}
           </p>
         ) : (
           <ul>
@@ -176,9 +183,9 @@ export function HomePage() {
                 <Link to={`/exercise/${exerciseId}`} className="flex items-center gap-3 active:opacity-70">
                   <ExerciseIcon exercise={exerciseById.get(exerciseId)} className="h-11 w-11" />
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-medium">{exerciseById.get(exerciseId)?.name ?? '（不明な種目）'}</h3>
+                    <h3 className="truncate font-medium">{exerciseLabel(exerciseId)}</h3>
                     {best > 0 && (
-                      <span className="tabular text-xs text-muted">推定 1RM {formatKg(best, 1)} kg</span>
+                      <span className="tabular text-xs text-muted">{t('common.e1rmValue', { value: formatKg(best, 1) })}</span>
                     )}
                   </div>
                   <span aria-hidden="true" className="shrink-0 text-xl text-muted">
@@ -189,8 +196,8 @@ export function HomePage() {
                   {rows.map((s, i) => (
                     <li key={s.id} className="col-span-3 grid grid-cols-subgrid">
                       <span className="text-muted">{i + 1}</span>
-                      <span className="text-right">{s.weightKg > 0 ? `${s.weightKg} kg` : '自重'}</span>
-                      <span>× {s.reps} 回</span>
+                      <span className="text-right">{s.weightKg > 0 ? `${s.weightKg} kg` : t('common.bodyweight')}</span>
+                      <span>{t('common.timesReps', { n: s.reps })}</span>
                     </li>
                   ))}
                 </ol>
@@ -203,11 +210,7 @@ export function HomePage() {
           className="mt-2 w-full"
           onClick={() => navigate(isToday ? '/log' : `/log?date=${selected}`)}
         >
-          {isToday
-            ? menu.length === 0
-              ? '＋ 今日のトレーニングを記録'
-              : '＋ 続きを記録'
-            : 'この日の記録を開く'}
+          {isToday ? (menu.length === 0 ? t('home.logToday') : t('home.logMore')) : t('home.openDay')}
         </Button>
       </Card>
     </div>

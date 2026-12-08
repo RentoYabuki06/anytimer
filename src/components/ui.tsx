@@ -1,4 +1,5 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useT } from '../i18n'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'danger'
@@ -43,6 +44,7 @@ export function Sheet({
   onClose: () => void
   children: ReactNode
 }) {
+  const t = useT()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -63,7 +65,7 @@ export function Sheet({
         <div className="flex items-center justify-between px-5 pb-2 pt-4">
           <h2 className="text-lg font-bold">{title}</h2>
           <button type="button" className="min-h-10 px-2 text-muted" onClick={onClose}>
-            閉じる
+            {t('common.close')}
           </button>
         </div>
         <div className="overflow-y-auto px-5">{children}</div>
@@ -90,6 +92,7 @@ export function Stepper({
   max: number
   onChange: (value: number) => void
 }) {
+  const t = useT()
   // 直接入力している間だけ、入力途中の文字列（"62." など）を保つ
   const [draft, setDraft] = useState<string | null>(null)
 
@@ -102,7 +105,7 @@ export function Stepper({
       <div className="flex items-center gap-3">
         <button
           type="button"
-          aria-label={`${label}を${step}減らす`}
+          aria-label={t('stepper.decrease', { label, step })}
           className="h-16 w-16 shrink-0 rounded-2xl bg-surface-2 text-3xl active:opacity-70"
           onClick={() => bump(-step)}
         >
@@ -125,11 +128,11 @@ export function Stepper({
               e.target.select()
             }}
           />
-          <span className="w-6 shrink-0 text-muted">{unit}</span>
+          <span className="min-w-6 shrink-0 text-muted">{unit}</span>
         </div>
         <button
           type="button"
-          aria-label={`${label}を${step}増やす`}
+          aria-label={t('stepper.increase', { label, step })}
           className="h-16 w-16 shrink-0 rounded-2xl bg-surface-2 text-3xl active:opacity-70"
           onClick={() => bump(step)}
         >

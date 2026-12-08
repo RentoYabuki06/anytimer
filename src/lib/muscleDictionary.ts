@@ -341,13 +341,6 @@ export interface Suggestion {
 }
 
 /** 候補の出どころを、画面に出す文にする */
-export function sourceLabel(source: SuggestionSource, bodyPart: string): string {
-  if (source.kind === 'dictionary') return `辞書の「${source.name}」から`
-  if (source.kind === 'keyword') return '名前に含まれる語から推定'
-  if (source.kind === 'bodyPart') return `部位（${bodyPart}）からのおおまかな割り当て`
-  return '候補なし（下から選んでください）'
-}
-
 /** 辞書の中で、名前にいちばんよく合う種目。完全一致がなければ、名前に含まれるいちばん長い別名で選ぶ */
 function lookup(key: string): DictionaryEntry | null {
   let best: DictionaryEntry | null = null

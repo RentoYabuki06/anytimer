@@ -8,7 +8,9 @@ import { ExerciseMotion } from '../components/ExercisePhoto'
 import { MuscleEditor } from '../components/MuscleEditor'
 import { Button, Card, Segmented } from '../components/ui'
 import type { ExerciseRow, SetRow } from '../db'
-import { addDays, diffDays, formatDay, formatShort, type Ymd } from '../lib/date'
+import { useT, type T } from '../i18n'
+import { confidenceText, exerciseName, familyName, guideText, muscleName } from '../i18n/names'
+import { addDays, diffDays, formatDay, formatFull, formatShort, weekdayName, type Ymd } from '../lib/date'
 import { familyOf, type ExerciseFamily } from '../lib/exerciseFamilies'
 import { guideOf, photoUrl, type GuideMatch } from '../lib/exerciseGuides'
 import {
@@ -26,8 +28,8 @@ import {
 import { suggestMuscles } from '../lib/muscleDictionary'
 import { pubmedUrl, referenceOf } from '../lib/muscleReferences'
 import { mainAndSub, toCoarse, toDetailed, type Weights } from '../lib/muscles'
-import { confidenceLabel, EXERCISE_RESEARCH, type ExerciseResearch } from '../lib/muscleShares'
-import { isDetailedId, muscleName, parentOf, shares, type AnyMuscleId, type MuscleId } from '../lib/muscleTaxonomy'
+import { EXERCISE_RESEARCH, type ExerciseResearch } from '../lib/muscleShares'
+import { isDetailedId, parentOf, shares, type AnyMuscleId, type MuscleId } from '../lib/muscleTaxonomy'
 
 type Tab = 'overview' | 'history' | 'guide'
 type Range = '3m' | '1y' | 'all'
@@ -39,10 +41,8 @@ const AXIS_TICK = { fill: 'var(--muted)', fontSize: 11 }
 const toMs = (ymd: Ymd) => Date.parse(`${ymd}T00:00:00Z`)
 const msToYmd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
-/** 例: 2026/10/15 */
-const formatFull = (ymd: Ymd) => ymd.replaceAll('-', '/')
-const setLabel = (s: Pick<SetRow, 'weightKg' | 'reps'>) =>
-  s.weightKg > 0 ? `${s.weightKg} kg × ${s.reps}` : `自重 × ${s.reps}`
+const setLabel = (s: Pick<SetRow, 'weightKg' | 'reps'>, t: T) =>
+  s.weightKg > 0 ? `${s.weightKg} kg × ${s.reps}` : t('exercise.bodyweightSet', { reps: s.reps })
 
 /** 1 セットを何セットと数えるか */
 const formatSets = (v: number) => (Math.round(v * 100) / 100).toFixed(2)
@@ -54,18 +54,19 @@ const formatSets = (v: number) => (Math.round(v * 100) / 100).toFixed(2)
  * 部位の中でいちばん大きい筋肉の値。集計と同じ数）。
  */
 function ShareList({ weights, detailed }: { weights: Weights; detailed: boolean }) {
+  const t = useT()
   const fine = toDetailed(weights)
   const counted: Partial<Record<AnyMuscleId, number>> = detailed ? fine : toCoarse(weights)
   const list = detailed ? shares(fine) : shares(groupSums(fine))
-  if (list.length === 0) return <p className="text-sm text-muted">使う筋肉: 紐付けなし</p>
+  if (list.length === 0) return <p className="text-sm text-muted">{t('exercise.musclesNone')}</p>
   const top = list[0].share
   return (
-    <ul aria-label="使う筋肉の割合" className="flex flex-col gap-1">
+    <ul aria-label={t('exercise.sharesLabel')} className="flex flex-col gap-1">
       {list.map((s) => (
         <li key={s.id} className="grid grid-cols-[9rem_1fr_auto_auto] items-center gap-2 text-sm">
           <span className="truncate">
-            {muscleName(s.id)}
-            {detailed && <span className="pl-1 text-[0.6875rem] text-muted">{muscleName(parentOf(s.id))}</span>}
+            {muscleName(s.id, t.lang)}
+            {detailed && <span className="pl-1 text-[0.6875rem] text-muted">{muscleName(parentOf(s.id), t.lang)}</span>}
           </span>
           <span className="h-1.5 rounded-full bg-surface-2">
             <span className="block h-1.5 rounded-full bg-muscle" style={{ width: `${(s.share / top) * 100}%` }} />
@@ -90,6 +91,7 @@ function groupSums(fine: Partial<Record<AnyMuscleId, number>>): Partial<Record<M
 
 /** 研究にもとづく割合の、根拠の強さと文献 */
 function Evidence({ research }: { research: ExerciseResearch }) {
+  const t = useT()
   const base = research.sameAs ? EXERCISE_RESEARCH.get(research.sameAs) : undefined
   const refs = [...new Set([...research.refs, ...(base?.refs ?? [])])]
     .map(referenceOf)
@@ -97,15 +99,15 @@ function Evidence({ research }: { research: ExerciseResearch }) {
   return (
     <div className="pt-2 text-xs text-muted">
       <p>
-        根拠の強さ: <span className="font-bold text-text">{confidenceLabel(research)}</span>
-        （A 複数の研究 / B 1 つの研究・間接的 / C 推定）
+        {t('evidence.label')} <span className="font-bold text-text">{confidenceText(research, t.lang)}</span>
+        {t('evidence.legend')}
       </p>
-      {research.sameAs && <p>この種目の割合は、研究メモで「{research.sameAs}」と同じとしています。</p>}
+      {research.sameAs && <p>{t('evidence.sameAs', { name: exerciseName(research.sameAs, t.lang) })}</p>}
       {refs.length === 0 ? (
-        <p>この種目を直接調べた研究は見つかっていません（体の仕組みやほかの種目からの推定）。</p>
+        <p>{t('evidence.noStudies')}</p>
       ) : (
         <details className="pt-1">
-          <summary>文献（{refs.length} 件）</summary>
+          <summary>{t('evidence.refs', { n: refs.length })}</summary>
           <ol className="flex flex-col gap-1.5 pt-1.5">
             {refs.map((r) => (
               <li key={r.id}>
@@ -116,7 +118,7 @@ function Evidence({ research }: { research: ExerciseResearch }) {
                     DOI
                   </a>
                 )}
-                {r.doi && ' ・ '}
+                {r.doi && t('common.infoSep')}
                 <a href={pubmedUrl(r.pmid)} target="_blank" rel="noreferrer" className="text-accent">
                   PubMed
                 </a>
@@ -143,7 +145,8 @@ function MuscleLines({
   overridden: boolean
 }) {
   const maniac = useManiacMode()
-  const ownNote = overridden && <p className="pt-1 text-xs text-muted">自分で決めた紐付けを出しています。</p>
+  const t = useT()
+  const ownNote = overridden && <p className="pt-1 text-xs text-muted">{t('exercise.ownMapping')}</p>
 
   if (maniac || research) {
     // 部位ごとの紐付けを、細かい筋肉に配って見せているか
@@ -154,14 +157,14 @@ function MuscleLines({
         <p className="pt-1 text-xs text-muted">
           {research
             ? maniac
-              ? '研究にもとづく、1 セットの刺激の配分（%）です。'
-              : '% は、研究にもとづく細かい筋肉の割合を部位ごとに足したものです。'
+              ? t('exercise.researchManiac')
+              : t('exercise.researchCoarse')
             : spread
-              ? '部位ごとの紐付けを、決まった割合で細かい筋肉に分けて出しています。'
+              ? t('exercise.spread')
               : ''}
-          {maniac
-            ? '右の数字は 1 セットを何セットと数えるか（いちばん大きい筋肉を 1 とした比）。'
-            : '右の数字は 1 セットを何セットと数えるか（部位の中でいちばん多く使う筋肉の値。いちばん大きい筋肉を 1 とした比）。'}
+          {/* 日本語は文をそのままつなげる。ほかの言語は間に空白を入れる */}
+          {(research || spread) && t.lang !== 'ja' ? ' ' : ''}
+          {maniac ? t('exercise.setsNoteManiac') : t('exercise.setsNote')}
         </p>
         {ownNote}
         {research && <Evidence research={research} />}
@@ -170,22 +173,22 @@ function MuscleLines({
   }
 
   const { main: mainIds, sub: subIds } = mainAndSub(weights)
-  const main = mainIds.map(muscleName)
-  const sub = subIds.map(muscleName)
-  if (main.length + sub.length === 0) return <p className="text-sm text-muted">使う筋肉: 紐付けなし</p>
+  const main = mainIds.map((id) => muscleName(id, t.lang))
+  const sub = subIds.map((id) => muscleName(id, t.lang))
+  if (main.length + sub.length === 0) return <p className="text-sm text-muted">{t('exercise.musclesNone')}</p>
   return (
     <div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm">
         {main.length > 0 && (
           <>
-            <dt className="text-muted">メイン</dt>
-            <dd>{main.join('、')}</dd>
+            <dt className="text-muted">{t('muscles.main')}</dt>
+            <dd>{main.join(t('common.listSep'))}</dd>
           </>
         )}
         {sub.length > 0 && (
           <>
-            <dt className="text-muted">補助</dt>
-            <dd>{sub.join('、')}</dd>
+            <dt className="text-muted">{t('muscles.assist')}</dt>
+            <dd>{sub.join(t('common.listSep'))}</dd>
           </>
         )}
       </dl>
@@ -204,11 +207,12 @@ function Variations({
   family: ExerciseFamily
   known: ReadonlySet<string>
 }) {
+  const t = useT()
   const variations = family.variations.filter((v) => known.has(v.id))
   if (variations.length < 2) return null
   return (
     <div className="pt-3">
-      <p className="text-xs text-muted">{family.name}のバリエーション</p>
+      <p className="text-xs text-muted">{t('exercise.variations', { name: familyName(family.name, t.lang) })}</p>
       <div className="flex flex-wrap gap-1.5 pt-1.5">
         {variations.map((v) =>
           v.id === exercise.id ? (
@@ -217,7 +221,7 @@ function Variations({
               aria-current="page"
               className="flex min-h-9 items-center rounded-full bg-button px-3 text-sm font-bold text-button-text"
             >
-              {v.name}
+              {exerciseName(v.name, t.lang)}
             </span>
           ) : (
             // 戻るボタンで、詳細を開く前の画面に戻れるように履歴を置き換える
@@ -227,7 +231,7 @@ function Variations({
               replace
               className="flex min-h-9 items-center rounded-full border border-border px-3 text-sm active:bg-surface-2"
             >
-              {v.name}
+              {exerciseName(v.name, t.lang)}
             </Link>
           ),
         )}
@@ -251,6 +255,8 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
 // ---------------------------------------------------------------------------
 
 function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string; today: Ymd }) {
+  const t = useT()
+  const lang = t.lang
   const [chosen, setChosen] = useState<ExerciseMetric | null>(null)
   const [range, setRange] = useState<Range>('3m')
 
@@ -268,21 +274,23 @@ function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string
   const rangeDays = RANGE_DAYS[range]
   const shown = rangeDays === null ? points : points.filter((p) => p.date > addDays(today, -rangeDays))
   const data = shown.map((p) => ({ t: toMs(p.date), value: Number(p.value.toFixed(metric.digits)) }))
-  const fmt = (v: number) => `${formatKg(v, metric.digits)} ${metric.unit}`
+  const unit = metric.unit === 'kg' ? 'kg' : t('unit.reps')
+  const fmt = (v: number) =>
+    metric.unit === 'kg' ? `${formatKg(v, metric.digits)} kg` : t('common.reps', { n: formatKg(v, metric.digits) })
 
   const sinceBest = diffDays(today, summary.best.date)
   const comment =
     points.length === 1
-      ? 'まだ 1 日ぶんの記録です。続けて記録すると、伸びの傾向が出ます。'
+      ? t('trend.oneDay')
       : summary.latest.date === summary.best.date
-        ? `直近のトレーニング（${formatShort(summary.latest.date)}）で自己ベストを出しています。`
+        ? t('trend.prLatest', { date: formatShort(summary.latest.date, lang) })
         : summary.perWeek !== null && summary.perWeek > 0
-          ? `自己ベスト（${formatShort(summary.best.date)}）には届いていませんが、直近 ${TREND_WINDOW_DAYS} 日は上向きです。`
-          : `自己ベストを ${sinceBest} 日更新していません。重量・回数・セット数のどれかを少しだけ増やしてみましょう。`
+          ? t('trend.upward', { date: formatShort(summary.best.date, lang), days: TREND_WINDOW_DAYS })
+          : t('trend.stalled', { n: sinceBest })
 
   return (
     <Card>
-      <h2 className="font-bold">記録の推移</h2>
+      <h2 className="font-bold">{t('trend.title')}</h2>
       <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-3">
         {available.map((m) => (
           <button
@@ -294,7 +302,7 @@ function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string
             }`}
             onClick={() => setChosen(m.id)}
           >
-            {m.label}
+            {t(m.label)}
           </button>
         ))}
       </div>
@@ -302,7 +310,7 @@ function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string
       <div className="tabular flex items-baseline justify-between gap-2 pb-2">
         <div>
           <span className="text-2xl font-bold">{fmt(summary.latest.value)}</span>
-          <span className="pl-2 text-sm text-muted">{formatDay(summary.latest.date)}</span>
+          <span className="pl-2 text-sm text-muted">{formatDay(summary.latest.date, lang)}</span>
         </div>
         {summary.sincePrevious !== null && (
           <span
@@ -310,24 +318,24 @@ function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string
               summary.sincePrevious > 0 ? 'text-good' : summary.sincePrevious < 0 ? 'text-danger' : 'text-muted'
             }`}
           >
-            前回比 {formatDelta(summary.sincePrevious, metric.digits)} {metric.unit}
+            {t('trend.vsPrevious', { delta: formatDelta(summary.sincePrevious, metric.digits), unit })}
           </span>
         )}
       </div>
 
       <Segmented
-        label="表示する期間"
+        label={t('common.range')}
         value={range}
         onChange={setRange}
         options={[
-          { value: '3m', label: '3 か月' },
-          { value: '1y', label: '1 年' },
-          { value: 'all', label: '全期間' },
+          { value: '3m', label: t('range.3m') },
+          { value: '1y', label: t('range.1y') },
+          { value: 'all', label: t('range.all') },
         ]}
       />
 
       {data.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted">この期間の記録はありません。</p>
+        <p className="py-8 text-center text-sm text-muted">{t('common.noRecordsInRange')}</p>
       ) : (
         <div className="h-52 pt-3">
           <ResponsiveContainer width="100%" height="100%">
@@ -338,7 +346,7 @@ function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string
                 type="number"
                 scale="time"
                 domain={['dataMin', 'dataMax']}
-                tickFormatter={(t: number) => formatShort(msToYmd(t))}
+                tickFormatter={(ms: number) => formatShort(msToYmd(ms), lang)}
                 tick={AXIS_TICK}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--border)' }}
@@ -363,7 +371,7 @@ function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string
                 content={({ active, payload }) =>
                   active && payload?.length ? (
                     <div className="rounded-lg border border-border bg-surface px-3 py-2 text-sm shadow-lg">
-                      <div className="text-xs text-muted">{formatDay(msToYmd(payload[0].payload.t))}</div>
+                      <div className="text-xs text-muted">{formatDay(msToYmd(payload[0].payload.t), lang)}</div>
                       <div className="tabular font-bold">{fmt(payload[0].payload.value)}</div>
                     </div>
                   ) : null
@@ -383,27 +391,27 @@ function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string
         </div>
       )}
       <p className="pt-1 text-xs text-muted">
-        <span className="text-good">┄</span> 自己ベスト
+        <span className="text-good">┄</span> {t('common.pr')}
       </p>
 
       <div className="grid grid-cols-3 gap-2 pt-3">
-        <Tile label="自己ベスト" value={fmt(summary.best.value)} note={formatFull(summary.best.date)} />
-        <Tile label="30 日の伸び率" value={formatGrowth(summary.growth)} note="前の 30 日比" />
+        <Tile label={t('common.pr')} value={fmt(summary.best.value)} note={formatFull(summary.best.date, lang)} />
+        <Tile label={t('trend.growth30')} value={formatGrowth(summary.growth)} note={t('trend.vsPrev30')} />
         <Tile
-          label="最近の傾向"
+          label={t('trend.recent')}
           value={summary.perWeek === null ? '—' : formatDelta(summary.perWeek, 1)}
-          note={`${metric.unit} / 週（${TREND_WINDOW_DAYS} 日）`}
+          note={t('trend.perWeek', { unit, days: TREND_WINDOW_DAYS })}
         />
       </div>
       <p className="pt-3 text-sm">{comment}</p>
 
       <details className="pt-2 text-sm">
-        <summary className="text-muted">表で見る</summary>
+        <summary className="text-muted">{t('common.showTable')}</summary>
         <table className="tabular mt-2 w-full">
           <tbody>
             {[...shown].reverse().map((p) => (
               <tr key={p.date} className="border-b border-border">
-                <td className="py-1.5">{formatDay(p.date)}</td>
+                <td className="py-1.5">{formatDay(p.date, lang)}</td>
                 <td className="py-1.5 text-right">{fmt(p.value)}</td>
               </tr>
             ))}
@@ -430,6 +438,9 @@ function Overview({
   /** 端末内 DB にある種目の id */
   knownIds: ReadonlySet<string>
 }) {
+  const t = useT()
+  const lang = t.lang
+  const name = exerciseName(exercise.name, lang)
   const family = familyOf(exercise.id)
   const days = new Set(sets.map((s) => s.performedOn))
   const lastDay = [...days].sort().pop()
@@ -448,8 +459,8 @@ function Overview({
   return (
     <>
       <Card>
-        {guide?.guide.photo && <ExerciseMotion photo={guide.guide.photo} name={exercise.name} />}
-        <h2 className={`text-lg font-bold ${guide?.guide.photo ? 'pt-3' : ''}`}>{exercise.name}</h2>
+        {guide?.guide.photo && <ExerciseMotion photo={guide.guide.photo} name={name} />}
+        <h2 className={`text-lg font-bold ${guide?.guide.photo ? 'pt-3' : ''}`}>{name}</h2>
         <div className="pt-1">
           <MuscleLines {...muscles} />
         </div>
@@ -458,40 +469,51 @@ function Overview({
 
       {sets.length === 0 ? (
         <Card className="text-center">
-          <p className="py-2 text-muted">この種目の記録はまだありません。</p>
+          <p className="py-2 text-muted">{t('exercise.noRecords')}</p>
           <Link to="/log" className="text-accent">
-            記録タブで種目を追加する
+            {t('exercise.addInLog')}
           </Link>
         </Card>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
             <Card>
-              <div className="text-xs text-muted">最重量</div>
+              <div className="text-xs text-muted">{t('metric.maxWeight')}</div>
               <div className="tabular pt-0.5 text-xl font-bold">
-                {heaviest ? `${heaviest.weightKg} kg` : '自重'}
+                {heaviest ? `${heaviest.weightKg} kg` : t('common.bodyweight')}
               </div>
               <div className="tabular text-xs text-muted">
-                {heaviest ? `× ${heaviest.reps} 回・${formatFull(heaviest.performedOn)}` : '重量の記録なし'}
-              </div>
-            </Card>
-            <Card>
-              <div className="text-xs text-muted">ベストセット</div>
-              <div className="tabular pt-0.5 text-xl font-bold">{bestSet ? setLabel(bestSet) : '—'}</div>
-              <div className="tabular text-xs text-muted">
-                {bestSet ? `${formatKg(bestSet.weightKg * bestSet.reps)} kg・${formatFull(bestSet.performedOn)}` : ''}
+                {heaviest
+                  ? t('exercise.heaviestNote', { n: heaviest.reps, date: formatFull(heaviest.performedOn, lang) })
+                  : t('exercise.noWeight')}
               </div>
             </Card>
             <Card>
-              <div className="text-xs text-muted">トレーニングした日</div>
-              <div className="tabular pt-0.5 text-xl font-bold">{days.size} 日</div>
-              <div className="tabular text-xs text-muted">全 {sets.length} セット</div>
+              <div className="text-xs text-muted">{t('metric.bestSetVolume')}</div>
+              <div className="tabular pt-0.5 text-xl font-bold">{bestSet ? setLabel(bestSet, t) : '—'}</div>
+              <div className="tabular text-xs text-muted">
+                {bestSet
+                  ? t('exercise.bestSetNote', {
+                      volume: formatKg(bestSet.weightKg * bestSet.reps),
+                      date: formatFull(bestSet.performedOn, lang),
+                    })
+                  : ''}
+              </div>
             </Card>
             <Card>
-              <div className="text-xs text-muted">最後に行った日</div>
-              <div className="tabular pt-0.5 text-xl font-bold">{lastDay ? formatDay(lastDay) : '—'}</div>
+              <div className="text-xs text-muted">{t('growth.trainedDays')}</div>
+              <div className="tabular pt-0.5 text-xl font-bold">{t('exercise.days', { n: days.size })}</div>
+              <div className="tabular text-xs text-muted">{t('exercise.totalSets', { n: sets.length })}</div>
+            </Card>
+            <Card>
+              <div className="text-xs text-muted">{t('exercise.lastDone')}</div>
+              <div className="tabular pt-0.5 text-xl font-bold">{lastDay ? formatDay(lastDay, lang) : '—'}</div>
               <div className="tabular text-xs text-muted">
-                {lastDay ? (lastDay === today ? '今日' : `${diffDays(today, lastDay)} 日前`) : ''}
+                {lastDay
+                  ? lastDay === today
+                    ? t('common.today')
+                    : t('exercise.daysAgo', { n: diffDays(today, lastDay) })
+                  : ''}
               </div>
             </Card>
           </div>
@@ -507,6 +529,8 @@ function Overview({
 // ---------------------------------------------------------------------------
 
 function History({ sets, exerciseId }: { sets: SetRow[]; exerciseId: string }) {
+  const t = useT()
+  const lang = t.lang
   const records = useMemo(() => recordDates(exerciseSeries(sets, exerciseId, 'e1rm')), [sets, exerciseId])
   const sessions = useMemo(() => {
     const map = new Map<Ymd, SetRow[]>()
@@ -521,7 +545,7 @@ function History({ sets, exerciseId }: { sets: SetRow[]; exerciseId: string }) {
   if (sessions.length === 0) {
     return (
       <Card className="text-center">
-        <p className="py-2 text-muted">この種目の記録はまだありません。</p>
+        <p className="py-2 text-muted">{t('exercise.noRecords')}</p>
       </Card>
     )
   }
@@ -536,12 +560,14 @@ function History({ sets, exerciseId }: { sets: SetRow[]; exerciseId: string }) {
             <li key={date} className="border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0">
               <div className="flex items-center justify-between gap-2">
                 <Link to={`/log?date=${date}`} className="font-bold">
-                  {formatFull(date)}
-                  <span className="pl-1 font-normal text-muted">{formatDay(date).replace(/^[^（]*/, '')}</span>
+                  {formatFull(date, lang)}
+                  <span className="pl-1 font-normal text-muted">
+                    {t('date.weekdayParen', { weekday: weekdayName(date, lang) })}
+                  </span>
                 </Link>
                 {records.has(date) && (
                   <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-good">
-                    ▲ 自己ベスト更新
+                    {t('common.newPr')}
                   </span>
                 )}
               </div>
@@ -549,18 +575,18 @@ function History({ sets, exerciseId }: { sets: SetRow[]; exerciseId: string }) {
                 {rows.map((s, i) => (
                   <li key={s.id} className="col-span-3 grid grid-cols-subgrid">
                     <span className="text-muted">{i + 1}</span>
-                    <span className="text-right">{s.weightKg > 0 ? `${s.weightKg} kg` : '自重'}</span>
-                    <span>× {s.reps} 回</span>
+                    <span className="text-right">{s.weightKg > 0 ? `${s.weightKg} kg` : t('common.bodyweight')}</span>
+                    <span>{t('common.timesReps', { n: s.reps })}</span>
                   </li>
                 ))}
               </ol>
               <p className="tabular pt-1 text-xs text-muted">
                 {[
-                  volume > 0 ? `総ボリューム ${formatKg(volume)} kg` : '',
-                  best > 0 ? `推定 1RM ${formatKg(best, 1)} kg` : '',
+                  volume > 0 ? t('history.volume', { value: formatKg(volume) }) : '',
+                  best > 0 ? t('common.e1rmValue', { value: formatKg(best, 1) }) : '',
                 ]
                   .filter(Boolean)
-                  .join(' ・ ')}
+                  .join(t('common.infoSep'))}
               </p>
             </li>
           )
@@ -583,18 +609,22 @@ function Guide({
   guide: GuideMatch | null
   muscles: MuscleProps
 }) {
+  const t = useT()
+  const lang = t.lang
   const [editing, setEditing] = useState(false)
+  const text = guide ? guideText(guide.name, lang) : null
+  const guideName = guide ? exerciseName(guide.name, lang) : ''
   return (
     <>
-      {guide ? (
+      {guide && text ? (
         <>
           {guide.name !== exercise.name && (
-            <p className="px-1 text-xs text-muted">近い種目「{guide.name}」の写真と解説を出しています。</p>
+            <p className="px-1 text-xs text-muted">{t('guide.nearby', { name: guideName })}</p>
           )}
           {guide.guide.variantOf && (
             <p className="px-1 text-xs text-muted">
-              写真と手順は「{guide.guide.variantOf.name}」のものです。{guide.name}との違い:{' '}
-              {guide.guide.variantOf.difference}
+              {t('guide.variantOf', { base: exerciseName(guide.guide.variantOf.name, lang), name: guideName })}{' '}
+              {text.difference}
             </p>
           )}
           {guide.guide.photo && (
@@ -603,20 +633,23 @@ function Guide({
                 <figure key={kind}>
                   <img
                     src={photoUrl(guide.guide.photo!, kind)}
-                    alt={`${guide.name}の${kind === '0' ? '開始' : '終了'}の姿勢`}
+                    alt={t('guide.photoAlt', {
+                      name: guideName,
+                      phase: kind === '0' ? t('guide.phaseStart') : t('guide.phaseEnd'),
+                    })}
                     className="aspect-[3/2] w-full rounded-xl bg-surface-2 object-cover"
                   />
                   <figcaption className="pt-1 text-center text-xs text-muted">
-                    {kind === '0' ? '① 開始' : '② 終了'}
+                    {kind === '0' ? t('guide.captionStart') : t('guide.captionEnd')}
                   </figcaption>
                 </figure>
               ))}
             </div>
           )}
           <Card>
-            <h2 className="pb-2 font-bold">手順</h2>
+            <h2 className="pb-2 font-bold">{t('guide.steps')}</h2>
             <ol className="flex flex-col gap-3">
-              {guide.guide.steps.map((step, i) => (
+              {text.steps.map((step, i) => (
                 <li key={step} className="flex gap-3">
                   <span className="tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-bold">
                     {i + 1}
@@ -627,9 +660,9 @@ function Guide({
             </ol>
           </Card>
           <Card>
-            <h2 className="pb-2 font-bold">コツと注意点</h2>
+            <h2 className="pb-2 font-bold">{t('guide.tips')}</h2>
             <ul className="flex list-disc flex-col gap-2 pl-5">
-              {guide.guide.tips.map((tip) => (
+              {text.tips.map((tip) => (
                 <li key={tip}>{tip}</li>
               ))}
             </ul>
@@ -637,26 +670,22 @@ function Guide({
         </>
       ) : (
         <Card className="text-center">
-          <p className="py-2 text-muted">この種目の解説はまだありません。</p>
-          <p className="text-xs text-muted">
-            一般的な種目名（例: ベンチプレス、ラットプルダウン）を含む名前にすると、写真と解説が出ます。
-          </p>
+          <p className="py-2 text-muted">{t('guide.none')}</p>
+          <p className="text-xs text-muted">{t('guide.noneHint')}</p>
         </Card>
       )}
 
       <Card>
         <div className="flex items-center justify-between gap-2 pb-1">
-          <h2 className="font-bold">使う筋肉</h2>
+          <h2 className="font-bold">{t('guide.muscles')}</h2>
           <button type="button" className="min-h-8 text-sm text-accent" onClick={() => setEditing(true)}>
-            変える
+            {t('common.change')}
           </button>
         </div>
         <MuscleLines {...muscles} />
       </Card>
 
-      <p className="px-1 text-xs text-muted">
-        痛みや違和感があるときは中止してください。重い重量を扱うときは、セーフティバーや補助を使いましょう。
-      </p>
+      <p className="px-1 text-xs text-muted">{t('guide.safety')}</p>
       {editing && <MuscleEditor exercise={exercise} onClose={() => setEditing(false)} />}
     </>
   )
@@ -667,6 +696,7 @@ function Guide({
 export function ExercisePage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const t = useT()
   const today = useToday()
   const allSets = useAllSets()
   const exercises = useExercises()
@@ -687,7 +717,7 @@ export function ExercisePage() {
     <header className="flex items-center gap-1 pb-3 pt-2">
       <button
         type="button"
-        aria-label="戻る"
+        aria-label={t('common.back')}
         className="h-11 w-11 shrink-0 rounded-xl text-2xl text-muted active:bg-surface-2"
         onClick={back}
       >
@@ -701,11 +731,11 @@ export function ExercisePage() {
   if (!exercise) {
     return (
       <div>
-        {header('種目')}
+        {header(t('common.exercise'))}
         <Card className="text-center">
-          <p className="py-2 text-muted">種目が見つかりません。</p>
+          <p className="py-2 text-muted">{t('exercise.notFound')}</p>
           <Button className="mt-2 w-full" onClick={() => navigate('/')}>
-            ホームに戻る
+            {t('common.backHome')}
           </Button>
         </Card>
       </div>
@@ -721,16 +751,16 @@ export function ExercisePage() {
 
   return (
     <div>
-      {header(exercise.name)}
+      {header(exerciseName(exercise.name, t.lang))}
       <div className="flex flex-col gap-3">
         <Segmented
-          label="表示する内容"
+          label={t('exercise.tabs')}
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'overview', label: '概要' },
-            { value: 'history', label: '履歴' },
-            { value: 'guide', label: 'やり方' },
+            { value: 'overview', label: t('exercise.overview') },
+            { value: 'history', label: t('exercise.history') },
+            { value: 'guide', label: t('exercise.guide') },
           ]}
         />
         {tab === 'overview' && (

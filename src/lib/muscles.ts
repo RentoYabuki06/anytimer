@@ -3,15 +3,17 @@
 // 1 セットを、いちばん多く使う筋肉に 1 セット、ほかの筋肉にはその割合ぶん（補助なら 0.5 セット）と数える。
 
 import type { Ymd } from './date'
-import { suggestMuscles } from './muscleDictionary'
+import { bodyPartName, exerciseName, muscleName } from '../i18n/names'
+import type { T } from '../i18n/translate'
+import { suggestMuscles, type SuggestionSource } from './muscleDictionary'
 import {
   DETAILED_MUSCLES,
   isDetailedId,
   MUSCLES,
-  muscleName,
   shares,
   toCoarse,
   toDetailed,
+  type AnyMuscleId,
   type CoarseWeights,
   type DetailedMuscleId,
   type MuscleId,
@@ -109,21 +111,31 @@ export function toCoarseSteps(weights: Weights): CoarseWeights {
 }
 
 /**
- * 紐付けを 1 行で表す。
+ * 紐付けを 1 行で表す（いまの言語で）。
  * 通常: 広背筋 / 補助: 上腕二頭筋、三角筋（後部）
  * マニアモード: 上腕筋 27%、腕橈骨筋 25%、上腕二頭筋（長頭）20%、ほか 3
  */
-export function describeWeights(weights: Weights, detailed = false): string {
+export function describeWeights(weights: Weights, detailed: boolean, t: T): string {
+  const sep = t('common.listSep')
+  const name = (id: AnyMuscleId) => muscleName(id, t.lang)
   if (detailed) {
     const list = shares(toDetailed(weights))
-    if (list.length === 0) return '紐付けなし'
-    const shown = list.slice(0, 4).map((s) => `${muscleName(s.id)} ${Math.round(s.share * 100)}%`)
-    return shown.join('、') + (list.length > 4 ? `、ほか ${list.length - 4}` : '')
+    if (list.length === 0) return t('muscles.none')
+    const shown = list.slice(0, 4).map((s) => `${name(s.id)} ${Math.round(s.share * 100)}%`)
+    return shown.join(sep) + (list.length > 4 ? sep + t('muscles.more', { n: list.length - 4 }) : '')
   }
   const { main, sub } = mainAndSub(weights)
-  if (main.length + sub.length === 0) return '紐付けなし'
-  const names = (ids: MuscleId[]) => ids.map(muscleName).join('、')
-  return [names(main), sub.length > 0 ? `補助: ${names(sub)}` : ''].filter(Boolean).join(' / ')
+  if (main.length + sub.length === 0) return t('muscles.none')
+  const names = (ids: MuscleId[]) => ids.map(name).join(sep)
+  return [names(main), sub.length > 0 ? t('muscles.assistList', { names: names(sub) }) : ''].filter(Boolean).join(' / ')
+}
+
+/** 筋肉の候補の出どころ（いまの言語で） */
+export function sourceLabel(source: SuggestionSource, bodyPart: string, t: T): string {
+  if (source.kind === 'dictionary') return t('source.dictionary', { name: exerciseName(source.name, t.lang) })
+  if (source.kind === 'keyword') return t('source.keyword')
+  if (source.kind === 'bodyPart') return t('source.bodyPart', { part: bodyPartName(bodyPart, t.lang) })
+  return t('source.none')
 }
 
 /** 同じ紐付けか。部位・細かい筋肉のどちらの鍵も比べる（0 と鍵なしは同じ扱い） */

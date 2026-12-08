@@ -15,6 +15,8 @@ import { useAllSets, useExercises, useProfile, useToday } from '../app/context'
 import { ExerciseIcon } from '../components/ExercisePhoto'
 import { MuscleMap } from '../components/MuscleMap'
 import { Card, PageTitle, Segmented } from '../components/ui'
+import { useT } from '../i18n'
+import { exerciseName } from '../i18n/names'
 import { addDays, formatDay, formatShort, monthStart, weekStart, type Ymd } from '../lib/date'
 import {
   bestE1rmByDay,
@@ -57,6 +59,8 @@ function ChartTooltip({ title, value }: { title: string; value: string }) {
 }
 
 export function GrowthPage() {
+  const t = useT()
+  const lang = t.lang
   const todayYmd = useToday()
   const allSets = useAllSets()
   const exercises = useExercises()
@@ -92,7 +96,7 @@ export function GrowthPage() {
   const thisWeek = weekStart(todayYmd)
   const weekly = Array.from({ length: WEEKS_SHOWN }, (_, i) => {
     const from = addDays(thisWeek, -7 * (WEEKS_SHOWN - 1 - i))
-    return { from, label: formatShort(from), value: Math.round(sumInRange(dailyVolume, from, addDays(from, 6))) }
+    return { from, label: formatShort(from, lang), value: Math.round(sumInRange(dailyVolume, from, addDays(from, 6))) }
   })
 
   const trained = useMemo(() => new Set(dates), [dates])
@@ -100,20 +104,21 @@ export function GrowthPage() {
   const calendar = Array.from({ length: WEEKS_SHOWN * 7 }, (_, i) => addDays(calendarStart, i))
 
   if (allSets === undefined) return null
+  const streak = weeklyStreak(dates, profile.weeklyGoal, todayYmd)
 
   return (
     <div className="flex flex-col gap-3">
-      <PageTitle>成長</PageTitle>
+      <PageTitle>{t('tab.growth')}</PageTitle>
 
       <div className="flex gap-2">
-        <Stat label="継続" value={String(weeklyStreak(dates, profile.weeklyGoal, todayYmd))} unit="週" />
+        <Stat label={t('growth.streak')} value={String(streak)} unit={t('growth.weeksUnit', { n: streak })} />
         <Stat
-          label="今週"
+          label={t('growth.thisWeek')}
           value={String(countDaysInRange(dates, thisWeek, todayYmd))}
-          unit={`/ ${profile.weeklyGoal} 回`}
+          unit={t('growth.goalUnit', { n: profile.weeklyGoal })}
         />
         <Stat
-          label="今月の総挙上量"
+          label={t('growth.monthVolume')}
           value={formatKg(sumInRange(dailyVolume, monthStart(todayYmd), todayYmd))}
           unit="kg"
         />
@@ -122,54 +127,52 @@ export function GrowthPage() {
       <MuscleMap sets={sets} exercises={exercises} today={todayYmd} />
 
       <Card>
-        <h2 className="font-bold">推定 1RM の推移</h2>
+        <h2 className="font-bold">{t('growth.e1rmTitle')}</h2>
         {options.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted">
-            12 回以下のセットを記録すると、推定 1RM のグラフが出ます。
-          </p>
+          <p className="py-8 text-center text-sm text-muted">{t('growth.e1rmEmpty')}</p>
         ) : (
           <>
             <div className="flex flex-col gap-2 py-3">
               <div className="flex items-center gap-2">
                 <ExerciseIcon exercise={options.find((o) => o.id === exerciseId)} className="h-11 w-11" />
                 <select
-                  aria-label="種目"
+                  aria-label={t('common.exercise')}
                   className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface-2 px-3"
                   value={exerciseId}
                   onChange={(e) => setSelected(e.target.value)}
                 >
                   {options.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {o.name}
+                      {exerciseName(o.name, lang)}
                     </option>
                   ))}
                 </select>
               </div>
               <Segmented
-                label="表示する期間"
+                label={t('common.range')}
                 value={range}
                 onChange={setRange}
                 options={[
-                  { value: '3m', label: '3 か月' },
-                  { value: '1y', label: '1 年' },
-                  { value: 'all', label: '全期間' },
+                  { value: '3m', label: t('range.3m') },
+                  { value: '1y', label: t('range.1y') },
+                  { value: 'all', label: t('range.all') },
                 ]}
               />
             </div>
 
             <div className="tabular flex gap-6 pb-2">
               <div>
-                <div className="text-xs text-muted">自己ベスト</div>
+                <div className="text-xs text-muted">{t('common.pr')}</div>
                 <div className="text-xl font-bold">{formatKg(allTimeBest, 1)} kg</div>
               </div>
               <div>
-                <div className="text-xs text-muted">直近 30 日の伸び率</div>
+                <div className="text-xs text-muted">{t('growth.growth30')}</div>
                 <div className="text-xl font-bold">{formatGrowth(growth)}</div>
               </div>
             </div>
 
             {lineData.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted">この期間の記録はありません。</p>
+              <p className="py-8 text-center text-sm text-muted">{t('common.noRecordsInRange')}</p>
             ) : (
               <div className="h-52">
                 <ResponsiveContainer width="100%" height="100%">
@@ -180,7 +183,7 @@ export function GrowthPage() {
                       type="number"
                       scale="time"
                       domain={['dataMin', 'dataMax']}
-                      tickFormatter={(t: number) => formatShort(msToYmd(t))}
+                      tickFormatter={(ms: number) => formatShort(msToYmd(ms), lang)}
                       tick={AXIS_TICK}
                       tickLine={false}
                       axisLine={{ stroke: 'var(--border)' }}
@@ -198,7 +201,7 @@ export function GrowthPage() {
                       content={({ active, payload }) =>
                         active && payload?.length ? (
                           <ChartTooltip
-                            title={formatDay(msToYmd(payload[0].payload.t))}
+                            title={formatDay(msToYmd(payload[0].payload.t), lang)}
                             value={`${payload[0].payload.value} kg`}
                           />
                         ) : null
@@ -219,16 +222,16 @@ export function GrowthPage() {
             )}
 
             <Link to={`/exercise/${exerciseId}`} className="block pt-3 text-sm text-accent">
-              この種目の最重量・ボリュームの推移とやり方を見る ›
+              {t('growth.moreLink')}
             </Link>
 
             <details className="pt-2 text-sm">
-              <summary className="text-muted">表で見る</summary>
+              <summary className="text-muted">{t('common.showTable')}</summary>
               <table className="tabular mt-2 w-full">
                 <tbody>
                   {[...shown].reverse().map((p) => (
                     <tr key={p.date} className="border-b border-border">
-                      <td className="py-1.5">{formatDay(p.date)}</td>
+                      <td className="py-1.5">{formatDay(p.date, lang)}</td>
                       <td className="py-1.5 text-right">{formatKg(p.value, 1)} kg</td>
                     </tr>
                   ))}
@@ -240,8 +243,8 @@ export function GrowthPage() {
       </Card>
 
       <Card>
-        <h2 className="font-bold">週ごとの総挙上量</h2>
-        <p className="pb-2 text-xs text-muted">重量 × 回数の合計（kg）。直近 {WEEKS_SHOWN} 週</p>
+        <h2 className="font-bold">{t('growth.weeklyVolume')}</h2>
+        <p className="pb-2 text-xs text-muted">{t('growth.weeklyVolumeNote', { n: WEEKS_SHOWN })}</p>
         <div className="h-44">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={weekly} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barCategoryGap={3}>
@@ -266,7 +269,7 @@ export function GrowthPage() {
                 content={({ active, payload }) =>
                   active && payload?.length ? (
                     <ChartTooltip
-                      title={`${formatShort(payload[0].payload.from)} の週`}
+                      title={t('growth.weekOf', { date: formatShort(payload[0].payload.from, lang) })}
                       value={`${formatKg(payload[0].payload.value)} kg`}
                     />
                   ) : null
@@ -277,12 +280,12 @@ export function GrowthPage() {
           </ResponsiveContainer>
         </div>
         <details className="pt-2 text-sm">
-          <summary className="text-muted">表で見る</summary>
+          <summary className="text-muted">{t('common.showTable')}</summary>
           <table className="tabular mt-2 w-full">
             <tbody>
               {[...weekly].reverse().map((w) => (
                 <tr key={w.from} className="border-b border-border">
-                  <td className="py-1.5">{formatShort(w.from)} の週</td>
+                  <td className="py-1.5">{t('growth.weekOf', { date: formatShort(w.from, lang) })}</td>
                   <td className="py-1.5 text-right">{formatKg(w.value)} kg</td>
                 </tr>
               ))}
@@ -292,13 +295,13 @@ export function GrowthPage() {
       </Card>
 
       <Card>
-        <h2 className="font-bold">トレーニングした日</h2>
-        <p className="pb-3 text-xs text-muted">直近 {WEEKS_SHOWN} 週。上の行が月曜、右端の列が今週</p>
+        <h2 className="font-bold">{t('growth.trainedDays')}</h2>
+        <p className="pb-3 text-xs text-muted">{t('growth.trainedDaysNote', { n: WEEKS_SHOWN })}</p>
         <div className="grid grid-flow-col grid-rows-7 gap-1">
           {calendar.map((d) => (
             <div
               key={d}
-              title={`${formatDay(d)}${trained.has(d) ? ' トレーニングあり' : ''}`}
+              title={trained.has(d) ? t('calendar.dayTrained', { day: formatDay(d, lang) }) : formatDay(d, lang)}
               className={`aspect-square rounded-sm ${
                 d > todayYmd ? 'opacity-0' : trained.has(d) ? 'bg-accent' : 'bg-surface-2'
               } ${d === todayYmd ? 'ring-2 ring-muted' : ''}`}

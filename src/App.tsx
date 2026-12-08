@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppProvider } from './app/AppProvider'
 import { useApp, usePendingCount } from './app/context'
+import { LanguageProvider, useT, type MessageKey } from './i18n'
 import { ExercisePage } from './pages/ExercisePage'
 import { GrowthPage } from './pages/GrowthPage'
 import { HomePage } from './pages/HomePage'
@@ -9,17 +10,18 @@ import { LogPage } from './pages/LogPage'
 import { RankingPage } from './pages/RankingPage'
 import { SettingsPage } from './pages/SettingsPage'
 
-const TABS = [
-  { to: '/', label: 'ホーム', icon: 'M4 11l8-7 8 7M6 10v10h4v-6h4v6h4V10' },
-  { to: '/log', label: '記録', icon: 'M4 12h16M7 8v8M17 8v8M2.5 10v4M21.5 10v4' },
-  { to: '/growth', label: '成長', icon: 'M3 17l5-5 4 3 8-9M15 6h5v5' },
-  { to: '/ranking', label: 'ランキング', icon: 'M4 20V11h5v9M9.5 20V5h5v15M15 20v-6h5v6' },
-  { to: '/settings', label: '設定', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' },
+const TABS: { to: string; label: MessageKey; icon: string }[] = [
+  { to: '/', label: 'tab.home', icon: 'M4 11l8-7 8 7M6 10v10h4v-6h4v6h4V10' },
+  { to: '/log', label: 'tab.log', icon: 'M4 12h16M7 8v8M17 8v8M2.5 10v4M21.5 10v4' },
+  { to: '/growth', label: 'tab.growth', icon: 'M3 17l5-5 4 3 8-9M15 6h5v5' },
+  { to: '/ranking', label: 'tab.ranking', icon: 'M4 20V11h5v9M9.5 20V5h5v15M15 20v-6h5v6' },
+  { to: '/settings', label: 'tab.settings', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' },
 ]
 
 function TabBar() {
   const { mode } = useApp()
   const pending = usePendingCount()
+  const t = useT()
   return (
     <nav className="z-10 shrink-0 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
       <div className="mx-auto flex max-w-md">
@@ -46,11 +48,11 @@ function TabBar() {
             >
               <path d={tab.icon} />
             </svg>
-            {tab.label}
+            {t(tab.label)}
             {tab.to === '/settings' && mode === 'cloud' && pending > 0 && (
               <span
                 className="absolute right-[calc(50%-1.25rem)] top-1.5 h-2 w-2 rounded-full bg-danger"
-                aria-label={`未送信の記録 ${pending} 件`}
+                aria-label={t('tab.pending', { n: pending })}
               />
             )}
           </NavLink>
@@ -94,10 +96,12 @@ function Shell() {
 
 export default function App() {
   return (
-    <AppProvider>
-      <BrowserRouter>
-        <Shell />
-      </BrowserRouter>
-    </AppProvider>
+    <LanguageProvider>
+      <AppProvider>
+        <BrowserRouter>
+          <Shell />
+        </BrowserRouter>
+      </AppProvider>
+    </LanguageProvider>
   )
 }

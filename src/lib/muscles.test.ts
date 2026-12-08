@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PRESET_EXERCISES } from '../db/presets'
+import { translator } from '../i18n/translate'
 import { DICTIONARY, searchDictionary, suggestMuscles } from './muscleDictionary'
 import { isDetailedId } from './muscleTaxonomy'
 import {
@@ -256,11 +257,12 @@ describe('細かい筋肉の紐付けを数える', () => {
   })
 
   it('1 行の説明: 通常は部位の主と補助、マニアモードは細かい筋肉の割合', () => {
-    expect(describeWeights({ lats: 1, biceps: 0.5 })).toBe('広背筋 / 補助: 上腕二頭筋')
-    expect(describeWeights(hammer)).toBe('上腕二頭筋、前腕')
-    expect(describeWeights({ brachialis: 1, brachioradialis: 0.5 })).toBe('上腕二頭筋 / 補助: 前腕')
-    expect(describeWeights(hammer, true)).toMatch(/^上腕筋 30%、腕橈骨筋 28%/)
-    expect(describeWeights({}, true)).toBe('紐付けなし')
+    const t = translator('ja')
+    expect(describeWeights({ lats: 1, biceps: 0.5 }, false, t)).toBe('広背筋 / 補助: 上腕二頭筋')
+    expect(describeWeights(hammer, false, t)).toBe('上腕二頭筋、前腕')
+    expect(describeWeights({ brachialis: 1, brachioradialis: 0.5 }, false, t)).toBe('上腕二頭筋 / 補助: 前腕')
+    expect(describeWeights(hammer, true, t)).toMatch(/^上腕筋 30%、腕橈骨筋 28%/)
+    expect(describeWeights({}, true, t)).toBe('紐付けなし')
   })
 
   it('編集用のチップには、主か補助に丸めた部位で見せる', () => {

@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom'
 import { useApp, useExercises, useManiacMode } from '../app/context'
 import { addExercise, saveMuscleOverride, type ExerciseRow, type SetRow } from '../db'
 import { BODY_PARTS } from '../db/presets'
+import { useT } from '../i18n'
+import { bodyPartName, exerciseName, familyName, nameMatches } from '../i18n/names'
 import { familyOf, groupByFamily, type ExerciseFamily } from '../lib/exerciseFamilies'
-import { searchDictionary, sourceLabel, suggestMuscles } from '../lib/muscleDictionary'
-import { describeWeights, equivalentWeights, type Weights } from '../lib/muscles'
+import { DICTIONARY, searchDictionary, suggestMuscles } from '../lib/muscleDictionary'
+import { describeWeights, equivalentWeights, sourceLabel, type Weights } from '../lib/muscles'
 import { ExerciseIcon } from './ExercisePhoto'
 import { MuscleChips } from './MuscleEditor'
 import { Button, Sheet } from './ui'
@@ -22,6 +24,8 @@ export function ExercisePicker({
   onClose: () => void
 }) {
   const { db, userId } = useApp()
+  const t = useT()
+  const lang = t.lang
   const maniac = useManiacMode()
   const exercises = useExercises()
   const [query, setQuery] = useState('')
@@ -46,8 +50,14 @@ export function ExercisePicker({
   }, [allSets])
 
   const q = query.trim()
-  // 種目名か、ファミリー名（「カール」など）に当たれば出す
-  const matched = exercises.filter((e) => e.name.includes(q) || (familyOf(e.id)?.name.includes(q) ?? false))
+  // 種目名か、ファミリー名（「カール」など）に当たれば出す。日本語の名前と、いまの言語の名前の両方で探す
+  const matched = exercises.filter((e) => {
+    const family = familyOf(e.id)
+    return (
+      nameMatches(e.name, exerciseName(e.name, lang), q) ||
+      (family !== undefined && nameMatches(family.name, familyName(family.name, lang), q))
+    )
+  })
   const recent = matched
     .filter((e) => lastUsed.has(e.id))
     .sort((a, b) => lastUsed.get(b.id)!.localeCompare(lastUsed.get(a.id)!))
@@ -74,7 +84,10 @@ export function ExercisePicker({
     else setOpenFamilies(flip)
   }
 
-  const canCreate = q.length > 0 && q.length <= 40 && !exercises.some((e) => e.name === q)
+  // 日本語の名前か、いまの言語の名前と同じ種目があれば、新しく作らずにそれを選んでもらう
+  const sameName = (name: string) =>
+    name === q || exerciseName(name, lang).toLocaleLowerCase() === q.toLocaleLowerCase()
+  const canCreate = q.length > 0 && q.length <= 40 && !exercises.some((e) => sameName(e.name))
 
   // 新しい種目の候補: 辞書に名前があれば部位もそこから決め、筋肉の紐付けを出す
   const fromName = suggestMuscles({ name: q, bodyPart: '' })
@@ -83,7 +96,17 @@ export function ExercisePicker({
   const muscles = chosenMuscles ?? suggestion.weights
   /** 入力中の名前に近い、辞書の種目（まだ登録していないもの） */
   const similar = canCreate
-    ? searchDictionary(q).filter((entry) => entry.name !== q && !exercises.some((e) => e.name === entry.name))
+    ? [
+        ...new Set([
+          ...searchDictionary(q),
+          // 訳した名前で当たる辞書の種目（英語で「hammer」と打ったときなど）
+          ...(lang === 'ja'
+            ? []
+            : DICTIONARY.filter((entry) => nameMatches(entry.name, exerciseName(entry.name, lang), q)).slice(0, 6)),
+        ]),
+      ]
+        .filter((entry) => entry.name !== q && !exercises.some((e) => e.name === entry.name))
+        .slice(0, 6)
     : []
 
   const changeQuery = (value: string) => {
@@ -108,11 +131,11 @@ export function ExercisePicker({
         onClick={() => onPick(e.id)}
       >
         <ExerciseIcon exercise={e} className={nested ? 'h-9 w-9' : 'h-11 w-11'} />
-        <span className="truncate">{e.name}</span>
+        <span className="truncate">{exerciseName(e.name, lang)}</span>
       </button>
       <Link
         to={`/exercise/${e.id}`}
-        aria-label={`${e.name}のやり方と記録を見る`}
+        aria-label={t('picker.details', { name: exerciseName(e.name, lang) })}
         className="flex h-11 w-11 shrink-0 items-center justify-center text-muted active:opacity-70"
       >
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -142,10 +165,14 @@ export function ExercisePicker({
         >
           <ExerciseIcon exercise={last ?? items[0]} className="h-11 w-11" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate">{family.name}</span>
-            {last && <span className="block truncate text-xs text-muted">前回: {last.name}</span>}
+            <span className="block truncate">{familyName(family.name, lang)}</span>
+            {last && (
+              <span className="block truncate text-xs text-muted">
+                {t('picker.last', { name: exerciseName(last.name, lang) })}
+              </span>
+            )}
           </span>
-          <span className="tabular shrink-0 text-xs text-muted">{items.length} 種類</span>
+          <span className="tabular shrink-0 text-xs text-muted">{t('picker.variations', { n: items.length })}</span>
           <span className="flex h-11 w-11 shrink-0 items-center justify-center text-muted">
             <svg
               viewBox="0 0 24 24"
@@ -171,11 +198,11 @@ export function ExercisePicker({
   }
 
   return (
-    <Sheet title="種目を選ぶ" onClose={onClose}>
+    <Sheet title={t('picker.title')} onClose={onClose}>
       <input
         type="search"
-        aria-label="種目を検索"
-        placeholder="検索、または新しい種目名"
+        aria-label={t('picker.search')}
+        placeholder={t('picker.placeholder')}
         className="mb-2 min-h-12 w-full rounded-xl bg-surface-2 px-4 outline-none"
         value={query}
         onChange={(e) => changeQuery(e.target.value)}
@@ -183,32 +210,36 @@ export function ExercisePicker({
 
       {canCreate && (
         <div className="mb-3 rounded-xl border border-border p-3">
-          <p className="pb-2 text-sm">「{q}」を新しい種目として追加</p>
+          <p className="pb-2 text-sm">{t('picker.addNew', { name: q })}</p>
           <div className="flex gap-2">
             <select
-              aria-label="部位"
+              aria-label={t('common.bodyPart')}
               className="min-h-12 flex-1 rounded-xl bg-surface-2 px-3"
               value={bodyPart}
               onChange={(e) => setChosenPart(e.target.value)}
             >
               {BODY_PARTS.map((p) => (
-                <option key={p}>{p}</option>
+                <option key={p} value={p}>
+                  {bodyPartName(p, lang)}
+                </option>
               ))}
             </select>
             <Button variant="primary" onClick={create}>
-              追加
+              {t('common.add')}
             </Button>
           </div>
 
           <div className="pt-3 text-sm">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-muted">使う筋肉（{sourceLabel(suggestion.source, bodyPart)}）</span>
+              <span className="text-xs text-muted">
+                {t('picker.muscles', { source: sourceLabel(suggestion.source, bodyPart, t) })}
+              </span>
               <button
                 type="button"
                 className="min-h-8 shrink-0 text-sm text-accent"
                 onClick={() => setEditingMuscles(!editingMuscles)}
               >
-                {editingMuscles ? '閉じる' : '変える'}
+                {editingMuscles ? t('common.close') : t('common.change')}
               </button>
             </div>
             {editingMuscles ? (
@@ -216,13 +247,13 @@ export function ExercisePicker({
                 <MuscleChips weights={muscles} onChange={setChosenMuscles} />
               </div>
             ) : (
-              <p>{describeWeights(muscles, maniac)}</p>
+              <p>{describeWeights(muscles, maniac, t)}</p>
             )}
           </div>
 
           {similar.length > 0 && (
             <div className="pt-3">
-              <p className="text-xs text-muted">もしかして（タップで名前を入れ替え）</p>
+              <p className="text-xs text-muted">{t('picker.didYouMean')}</p>
               <div className="flex flex-wrap gap-1.5 pt-1.5">
                 {similar.map((entry) => (
                   <button
@@ -231,7 +262,7 @@ export function ExercisePicker({
                     className="min-h-9 rounded-full border border-border px-3 text-sm active:bg-surface-2"
                     onClick={() => changeQuery(entry.name)}
                   >
-                    {entry.name}
+                    {exerciseName(entry.name, lang)}
                   </button>
                 ))}
               </div>
@@ -242,13 +273,13 @@ export function ExercisePicker({
 
       {recent.length > 0 && (
         <>
-          <h3 className="pt-2 text-xs font-bold text-muted">最近の種目</h3>
+          <h3 className="pt-2 text-xs font-bold text-muted">{t('picker.recent')}</h3>
           <ul>{recent.map((e) => row(e))}</ul>
         </>
       )}
       {rest.map((g) => (
         <div key={g.part}>
-          <h3 className="pt-4 text-xs font-bold text-muted">{g.part}</h3>
+          <h3 className="pt-4 text-xs font-bold text-muted">{bodyPartName(g.part, lang)}</h3>
           <ul>
             {g.groups.map((group) =>
               group.kind === 'family' ? familyRow(group.family, group.items) : row(group.item),
@@ -256,7 +287,7 @@ export function ExercisePicker({
           </ul>
         </div>
       ))}
-      {matched.length === 0 && !canCreate && <p className="py-6 text-center text-muted">該当なし</p>}
+      {matched.length === 0 && !canCreate && <p className="py-6 text-center text-muted">{t('common.noMatch')}</p>}
     </Sheet>
   )
 }

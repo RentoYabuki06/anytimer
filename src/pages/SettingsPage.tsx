@@ -1,16 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useApp, useManiacMode, usePendingCount, useProfile, useSyncState, useToday } from '../app/context'
+import { LanguagePicker } from '../components/LanguagePicker'
 import { ExerciseMuscleManager } from '../components/MuscleEditor'
 import { Button, Card, PageTitle } from '../components/ui'
 import { saveManiacMode, saveProfile } from '../db'
 import { clearMockData, MOCK_ID_PREFIX, seedMockData } from '../db/seed'
+import { useT } from '../i18n'
+import { formatTime } from '../lib/date'
 import { supabase } from '../lib/supabase'
 
 const GOALS = [1, 2, 3, 4, 5, 6, 7]
 
 export function SettingsPage() {
   const { db, userId, mode, sync } = useApp()
+  const t = useT()
   const profile = useProfile()
   const syncState = useSyncState()
   const pending = usePendingCount()
@@ -33,7 +37,7 @@ export function SettingsPage() {
         .update({ display_name: next.displayName, weekly_goal: next.weeklyGoal })
         .eq('id', userId)
       if (error) {
-        setError(`保存できませんでした（オンラインのときに試してください）: ${error.message}`)
+        setError(t('settings.saveFailed', { message: error.message }))
         return
       }
     }
@@ -46,15 +50,21 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <PageTitle>設定</PageTitle>
+      <PageTitle>{t('tab.settings')}</PageTitle>
+
+      <Card>
+        <h2 className="pb-2 font-bold">{t('settings.language')}</h2>
+        <LanguagePicker />
+        <p className="pt-2 text-xs text-muted">{t('settings.languageNote')}</p>
+      </Card>
 
       {mode === 'cloud' && (
         <Card>
-          <h2 className="font-bold">表示名</h2>
-          <p className="pb-2 text-xs text-muted">ランキングで友人に見える名前です。</p>
+          <h2 className="font-bold">{t('settings.displayName')}</h2>
+          <p className="pb-2 text-xs text-muted">{t('settings.displayNameNote')}</p>
           <div className="flex gap-2">
             <input
-              aria-label="表示名"
+              aria-label={t('settings.displayName')}
               maxLength={30}
               className="min-h-12 min-w-0 flex-1 rounded-xl bg-surface-2 px-4 outline-none"
               value={name}
@@ -65,18 +75,16 @@ export function SettingsPage() {
               disabled={trimmed === '' || trimmed === profile.displayName}
               onClick={() => update({ displayName: trimmed })}
             >
-              保存
+              {t('common.saveShort')}
             </Button>
           </div>
         </Card>
       )}
 
       <Card>
-        <h2 className="font-bold">週の目標回数</h2>
-        <p className="pb-2 text-xs text-muted">
-          この回数を達成した週が続くと「継続」が伸びます。無理なく続けられる回数にしてください。
-        </p>
-        <div role="group" aria-label="週の目標回数" className="flex gap-1.5">
+        <h2 className="font-bold">{t('settings.weeklyGoal')}</h2>
+        <p className="pb-2 text-xs text-muted">{t('settings.weeklyGoalNote')}</p>
+        <div role="group" aria-label={t('settings.weeklyGoal')} className="flex gap-1.5">
           {GOALS.map((g) => (
             <button
               key={g}
@@ -94,18 +102,16 @@ export function SettingsPage() {
       </Card>
 
       <Card>
-        <h2 className="font-bold">種目と筋肉の紐付け</h2>
-        <p className="py-2 text-xs text-muted">
-          成長タブの「鍛えた部位」で、どの種目をどの筋肉として数えるかを変えられます。
-        </p>
+        <h2 className="font-bold">{t('mapping.title')}</h2>
+        <p className="py-2 text-xs text-muted">{t('settings.mappingNote')}</p>
         <Button className="w-full" onClick={() => setManagingMuscles(true)}>
-          紐付けを見る・変える
+          {t('settings.mappingButton')}
         </Button>
       </Card>
       <Card>
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-bold" id="maniac-mode-label">
-            マニアモード
+            {t('settings.maniac')}
           </h2>
           <button
             type="button"
@@ -122,9 +128,7 @@ export function SettingsPage() {
             />
           </button>
         </div>
-        <p className="pt-2 text-xs text-muted">
-          筋肉を、上腕筋・腕橈骨筋・上腕二頭筋（長頭）のように約 45 の細かい筋肉に分けて数えます。成長タブの一覧、種目の詳細（使う割合を % で表示）、紐付けの編集が細かくなります。切ると、いままでどおり部位ごとにまとめて表示します（細かく直した紐付けは残ります）。この設定はこの端末だけに保存されます。
-        </p>
+        <p className="pt-2 text-xs text-muted">{t('settings.maniacNote')}</p>
       </Card>
 
       {managingMuscles && <ExerciseMuscleManager onClose={() => setManagingMuscles(false)} />}
@@ -133,48 +137,45 @@ export function SettingsPage() {
 
       {mode === 'cloud' ? (
         <Card>
-          <h2 className="font-bold">同期</h2>
+          <h2 className="font-bold">{t('settings.sync')}</h2>
           <p className="py-2 text-sm text-muted">
-            {syncState.status === 'syncing' && '同期中…'}
+            {syncState.status === 'syncing' && t('settings.syncing')}
             {syncState.status === 'idle' &&
               (syncState.lastSyncedAt
-                ? `最後の同期: ${new Date(syncState.lastSyncedAt).toLocaleTimeString('ja-JP')}`
-                : 'まだ同期していません')}
-            {syncState.status === 'offline' && 'ログインを確認できていません。オンラインで開き直してください。'}
+                ? t('settings.lastSynced', { time: formatTime(syncState.lastSyncedAt, t.lang) })
+                : t('settings.neverSynced'))}
+            {syncState.status === 'offline' && t('settings.offline')}
             {syncState.status === 'error' && (
-              <span className="text-danger">同期に失敗しました: {syncState.error}</span>
+              <span className="text-danger">{t('settings.syncFailed', { message: syncState.error ?? '' })}</span>
             )}
             <br />
-            未送信の記録: <span className="tabular text-text">{pending}</span> 件
+            {t.rich('settings.pending', { count: <span className="tabular text-text">{pending}</span> })}
           </p>
           <Button className="w-full" disabled={syncState.status === 'syncing'} onClick={() => sync.request()}>
-            今すぐ同期
+            {t('settings.syncNow')}
           </Button>
         </Card>
       ) : (
         <Card>
-          <h2 className="font-bold">ローカルモード</h2>
-          <p className="pt-2 text-sm text-muted">
-            Supabase が未設定のため、記録はこの端末の中だけに保存されています。README
-            の手順で接続先を設定すると、ログインと同期、ランキングが使えるようになります。
-          </p>
-          <h3 className="pt-4 font-bold">モックデータ</h3>
+          <h2 className="font-bold">{t('settings.localMode')}</h2>
+          <p className="pt-2 text-sm text-muted">{t('settings.localModeNote')}</p>
+          <h3 className="pt-4 font-bold">{t('settings.mock')}</h3>
           <p className="py-2 text-sm text-muted">
-            画面の確認用に、今日までの 20 週間ぶんの記録を入れます。自分で入力した記録はそのまま残ります。
+            {t('settings.mockNote')}
             {mockCount > 0 && (
               <>
                 <br />
-                いま入っているモックの記録: <span className="tabular text-text">{mockCount}</span> セット
+                {t.rich('settings.mockCount', { count: <span className="tabular text-text">{mockCount}</span> })}
               </>
             )}
           </p>
           <div className="flex gap-2">
             <Button className="flex-1" onClick={() => seedMockData(db, todayYmd)}>
-              {mockCount > 0 ? '入れ直す' : 'モックデータを入れる'}
+              {mockCount > 0 ? t('settings.mockReseed') : t('settings.mockSeed')}
             </Button>
             {mockCount > 0 && (
               <Button variant="danger" onClick={() => clearMockData(db)}>
-                モックを消す
+                {t('settings.mockClear')}
               </Button>
             )}
           </div>
@@ -184,16 +185,14 @@ export function SettingsPage() {
       {mode === 'cloud' && (
         <Card>
           {confirmSignOut && pending > 0 && (
-            <p className="pb-2 text-sm text-danger">
-              未送信の記録が {pending} 件あります。この端末には残りますが、再ログインして同期するまでサーバーには反映されません。
-            </p>
+            <p className="pb-2 text-sm text-danger">{t('settings.unsyncedWarning', { n: pending })}</p>
           )}
           <Button
             variant="danger"
             className="w-full"
             onClick={() => (confirmSignOut ? supabase?.auth.signOut() : setConfirmSignOut(true))}
           >
-            {confirmSignOut ? 'もう一度押すとログアウトします' : 'ログアウト'}
+            {confirmSignOut ? t('settings.confirmSignOut') : t('settings.signOut')}
           </Button>
         </Card>
       )}
