@@ -64,7 +64,8 @@ function ShareList({ weights, detailed }: { weights: Weights; detailed: boolean 
     <ul aria-label={t('exercise.sharesLabel')} className="flex flex-col gap-1">
       {list.map((s) => (
         <li key={s.id} className="grid grid-cols-[9rem_1fr_auto_auto] items-center gap-2 text-sm">
-          <span className="truncate">
+          {/* 折り返す（英語の「Pectoralis major (clavicular head)」などは、切ると頭の名前が見えなくなる） */}
+          <span className="min-w-0 leading-tight wrap-break-word">
             {muscleName(s.id, t.lang)}
             {detailed && <span className="pl-1 text-[0.6875rem] text-muted">{muscleName(parentOf(s.id), t.lang)}</span>}
           </span>

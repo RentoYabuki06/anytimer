@@ -11,7 +11,8 @@ import {
   nameMatches,
 } from './names'
 
-// 訳のデータは別の作業で埋めるので、ここでは英語に少しだけ入れた表で確かめる（中国語は空のまま）
+// 本物の訳のデータは names.data.test.ts で確かめる。ここでは英語に少しだけ入れた表と、空の中国語の表に差し替えて、
+// 訳があるとき・無いときの引き当ての仕組みを確かめる
 vi.mock('./data/names.en', () => ({
   NAMES: {
     exercise: { ハンマーカール: 'Hammer Curl' },
@@ -20,6 +21,8 @@ vi.mock('./data/names.en', () => ({
     muscle: { brachialis: 'Brachialis', biceps: 'Biceps' },
   },
 }))
+vi.mock('./data/names.zh', () => ({ NAMES: { exercise: {}, family: {}, bodyPart: {}, muscle: {} } }))
+vi.mock('./data/guides.zh', () => ({ GUIDES: {} }))
 vi.mock('./data/guides.en', () => ({
   GUIDES: {
     スクワット: { steps: ['Step 1', 'Step 2', 'Step 3'] },

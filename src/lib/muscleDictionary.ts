@@ -4,7 +4,12 @@
 // 重み: 研究にもとづく割合（muscleShares.ts。docs/research/muscle-contribution.md の表）がある種目は、
 // その割合から細かい筋肉ごとの重み（いちばん大きい筋肉 = 1、ほかは 割合 ÷ いちばん大きい割合）にする。
 // 割合が無い種目は、部位の主に使う筋肉 = 1、補助で使う筋肉 = 0.5。
+//
+// 英語・中国語で打った名前（「Hammer Curl」「锤式弯举」）でも引けるように、種目名とファミリー名の訳
+// （src/i18n/data/names.<lang>.ts）を照合の名前に足す。訳のデータは何も import しないので、ここから読んでも循環しない。
 
+import { NAMES as NAMES_EN } from '../i18n/data/names.en'
+import { NAMES as NAMES_ZH } from '../i18n/data/names.zh'
 import { EXERCISE_RESEARCH, researchWeights, type ExerciseResearch } from './muscleShares'
 import type { CoarseWeights, MuscleId, Weights } from './muscleTaxonomy'
 
@@ -39,17 +44,17 @@ export interface DictionaryEntry {
   research?: ExerciseResearch
   /** バリエーションとして分けた種目の、もとの種目（辞書の種目名）。部位とおおまかな重み、写真と解説はもとの種目のものを使う */
   base?: string
-  /** 照合に使う名前（正規化済み）。先頭は name 自身 */
+  /** 照合に使う名前（正規化済み）。先頭は name 自身。日本語の別名のあとに、訳した名前（英語・中国語）が続く */
   keys: string[]
 }
 
-/** 表記のゆれをならす: 全角半角、大文字小文字、ひらがな → カタカナ、空白や記号を除く */
+/** 表記のゆれをならす: 全角半角、大文字小文字、ひらがな → カタカナ、空白や記号（英語の ' も）を除く */
 export function normalizeName(name: string): string {
   return name
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60))
-    .replace(/[\s・･\-‐−_/()[\]「」、,.&＆+]/g, '')
+    .replace(/[\s・･\-‐−_/()[\]「」、,.&＆+'’]/g, '')
 }
 
 function weightsOf(main: string, sub: string): CoarseWeights {
@@ -246,7 +251,28 @@ function finish(raw: RawEntry[]): DictionaryEntry[] {
   })
 }
 
-export const DICTIONARY: DictionaryEntry[] = finish(RAW)
+/**
+ * 訳した名前を、その日本語の名前（辞書の名前か別名。プリセットの名前は別名のこともある）が当たる種目の
+ * 照合の名前に足す。日本語の名前がどの種目にも当たらない訳（「フライ」などのファミリー名）は足さない。
+ */
+function withTranslatedKeys(entries: DictionaryEntry[]): DictionaryEntry[] {
+  const byKey = new Map<string, DictionaryEntry>()
+  for (const e of entries) for (const k of e.keys) if (!byKey.has(k)) byKey.set(k, e)
+  const extra = new Map<DictionaryEntry, string[]>()
+  for (const table of [NAMES_EN, NAMES_ZH]) {
+    for (const [ja, translated] of [...Object.entries(table.exercise), ...Object.entries(table.family)]) {
+      const entry = byKey.get(normalizeName(ja))
+      const key = normalizeName(translated)
+      if (!entry || !key || entry.keys.includes(key)) continue
+      const list = extra.get(entry) ?? []
+      if (!list.includes(key)) list.push(key)
+      extra.set(entry, list)
+    }
+  }
+  return entries.map((e) => (extra.has(e) ? { ...e, keys: [...e.keys, ...extra.get(e)!] } : e))
+}
+
+export const DICTIONARY: DictionaryEntry[] = withTranslatedKeys(finish(RAW))
 
 /** 辞書にも名前の決まりにも当たらないときの、部位からのおおまかな割り当て */
 const BY_BODY_PART: Record<string, CoarseWeights> = {
@@ -258,50 +284,59 @@ const BY_BODY_PART: Record<string, CoarseWeights> = {
   腹: weightsOf('ab', ''),
 }
 
-/** 辞書に無い名前を、含まれる語から推定する。上から順に試す */
+/**
+ * 辞書に無い名前を、含まれる語から推定する。上から順に試す。
+ * 日本語の語のあとに英語・中国語（簡体字）の語を並べる。中国語は日本語の名前に出てこない字の語だけにする
+ * （「屈伸」「腿」「背」のように日本語でも使う語を足すと、日本語の名前の推定が変わる）。
+ */
 function byKeyword(key: string, bodyPart: string): CoarseWeights | null {
   const has = (...words: string[]) => words.some((w) => key.includes(normalizeName(w)))
-  if (has('カール')) {
-    if (has('レッグ', 'ハム')) return weightsOf('ha', '')
-    if (has('リスト')) return weightsOf('fo', '')
+  const incline = () => has('インクライン', 'incline', '上斜')
+  if (has('カール', 'curl', '弯举')) {
+    if (has('レッグ', 'ハム', 'leg', 'hamstring', '腿弯举')) return weightsOf('ha', '')
+    if (has('リスト', 'wrist', '腕弯举')) return weightsOf('fo', '')
     return weightsOf('bi', 'fo')
   }
-  if (has('フライ')) {
-    if (has('リア', 'リバース')) return weightsOf('dr', 'tr')
-    return has('インクライン') ? weightsOf('cu', 'cl df') : weightsOf('cl', 'cu df')
+  if (has('フライ', 'fly', 'flye', '飞鸟', '夹胸')) {
+    if (has('リア', 'リバース', 'rear', 'reverse', '反向', '俯身')) return weightsOf('dr', 'tr')
+    return incline() ? weightsOf('cu', 'cl df') : weightsOf('cl', 'cu df')
   }
-  if (has('プルダウン', '懸垂', 'チンニング', 'プルアップ')) return weightsOf('la', 'bi dr')
-  if (has('ローイング') || /(ロウ|ロー)$/.test(key)) return weightsOf('la tr', 'dr bi')
-  if (has('レイズ')) {
-    if (has('カーフ')) return weightsOf('ca', '')
-    if (has('レッグ', 'ニー')) return weightsOf('ab', 'ob')
-    if (has('フロント')) return weightsOf('df', 'ds')
-    if (has('リア')) return weightsOf('dr', 'tr')
+  if (has('プルダウン', '懸垂', 'チンニング', 'プルアップ', 'pulldown', 'pullup', 'chinup', '下拉', '引体')) {
+    return weightsOf('la', 'bi dr')
+  }
+  if (has('ローイング', 'rowing', '划船') || /(ロウ|ロー|row)$/.test(key)) return weightsOf('la tr', 'dr bi')
+  if (has('レイズ', 'raise', '平举', '提踵', '举腿')) {
+    if (has('カーフ', 'calf', '提踵')) return weightsOf('ca', '')
+    if (has('レッグ', 'ニー', 'leg', 'knee', '举腿')) return weightsOf('ab', 'ob')
+    if (has('フロント', 'front', '前平举')) return weightsOf('df', 'ds')
+    if (has('リア', 'rear', '俯身')) return weightsOf('dr', 'tr')
     return weightsOf('ds', 'tr')
   }
-  if (has('スクワット', 'ランジ')) return weightsOf('qu gl', 'ha')
-  if (has('デッドリフト')) return weightsOf('ha gl er', 'tr fo')
-  if (has('プッシュアップ', '腕立て')) return weightsOf('cl', 'cu df tri')
-  if (has('プレス')) {
-    if (has('ショルダー', 'オーバーヘッド', 'ミリタリー') || bodyPart === '肩') return weightsOf('df', 'ds tri')
-    if (has('レッグ') || bodyPart === '脚') return weightsOf('qu', 'gl ha')
+  if (has('スクワット', 'ランジ', 'squat', 'lunge', '蹲')) return weightsOf('qu gl', 'ha')
+  if (has('デッドリフト', 'deadlift', '硬拉')) return weightsOf('ha gl er', 'tr fo')
+  if (has('プッシュアップ', '腕立て', 'pushup', '俯卧撑')) return weightsOf('cl', 'cu df tri')
+  if (has('プレス', 'press', '卧推', '推胸', '肩推', '推举', '腿举')) {
+    if (has('ショルダー', 'オーバーヘッド', 'ミリタリー', 'shoulder', 'overhead', 'military', '肩推', '推举') || bodyPart === '肩') {
+      return weightsOf('df', 'ds tri')
+    }
+    if (has('レッグ', 'leg', '腿举') || bodyPart === '脚') return weightsOf('qu', 'gl ha')
     if (bodyPart === '腕') return weightsOf('tri', 'cl df')
-    return has('インクライン') ? weightsOf('cu', 'cl df tri') : weightsOf('cl', 'cu df tri')
+    return incline() ? weightsOf('cu', 'cl df tri') : weightsOf('cl', 'cu df tri')
   }
-  if (has('エクステンション')) {
-    if (has('レッグ') || bodyPart === '脚') return weightsOf('qu', '')
-    if (has('バック', 'ハイパー') || bodyPart === '背中') return weightsOf('er', 'gl ha')
+  if (has('エクステンション', 'extension', '臂屈伸', '腿屈伸', '挺身')) {
+    if (has('レッグ', 'leg', '腿屈伸') || bodyPart === '脚') return weightsOf('qu', '')
+    if (has('バック', 'ハイパー', 'back', 'hyper', '挺身') || bodyPart === '背中') return weightsOf('er', 'gl ha')
     return weightsOf('tri', '')
   }
-  if (has('クランチ', 'シットアップ', '腹筋')) return weightsOf('ab', 'ob')
-  if (has('ツイスト', 'サイドベント', 'ローテーション')) return weightsOf('ob', 'ab')
-  if (has('プランク')) return weightsOf('ab', 'ob')
-  if (has('シュラッグ')) return weightsOf('tr', 'fo')
-  if (has('プルオーバー')) return weightsOf('la', 'cl tri')
-  if (has('キックバック')) return bodyPart === '脚' ? weightsOf('gl', 'ha') : weightsOf('tri', '')
-  if (has('ヒップ', 'グルート', '臀', 'お尻')) return weightsOf('gl', 'ha')
-  if (has('カーフ', 'ふくらはぎ')) return weightsOf('ca', '')
-  if (has('ディップ')) return weightsOf('cl tri', 'df')
+  if (has('クランチ', 'シットアップ', '腹筋', 'crunch', 'situp', '卷腹', '仰卧起坐', '腹肌')) return weightsOf('ab', 'ob')
+  if (has('ツイスト', 'サイドベント', 'ローテーション', 'twist', 'sidebend', 'rotation', '转体', '侧屈')) return weightsOf('ob', 'ab')
+  if (has('プランク', 'plank', '平板支撑')) return weightsOf('ab', 'ob')
+  if (has('シュラッグ', 'shrug', '耸肩')) return weightsOf('tr', 'fo')
+  if (has('プルオーバー', 'pullover', '上拉')) return weightsOf('la', 'cl tri')
+  if (has('キックバック', 'kickback', '后踢')) return bodyPart === '脚' ? weightsOf('gl', 'ha') : weightsOf('tri', '')
+  if (has('ヒップ', 'グルート', '臀', 'お尻', 'hip', 'glute')) return weightsOf('gl', 'ha')
+  if (has('カーフ', 'ふくらはぎ', 'calf', 'calves', '小腿')) return weightsOf('ca', '')
+  if (has('ディップ', 'dip')) return weightsOf('cl tri', 'df')
   return null
 }
 
@@ -310,11 +345,16 @@ function byKeyword(key: string, bodyPart: string): CoarseWeights | null {
  * 研究の割合は、その種目そのもの（辞書の名前と別名）についてのものなので、語で直すときは使わず、
  * おおまかな重みを直して返す。直さないときは、研究の割合があればそれを使う。
  */
+const INCLINE_WORDS = ['インクライン', 'incline', '上斜']
+const DECLINE_WORDS = ['デクライン', 'decline', '下斜']
+
 function adjust(entry: DictionaryEntry, key: string): { weights: Weights; research?: ExerciseResearch } {
   const weights = { ...entry.coarse }
   const chest = weights.chestLower === 1 || weights.chestUpper === 1
-  const incline = chest && key.includes('インクライン') && !entry.keys[0].includes('インクライン')
-  const decline = chest && key.includes('デクライン') && !entry.keys[0].includes('デクライン')
+  // 英語・中国語の名前でも同じ語で直す。もとの種目がすでにインクライン（デクライン）なら直さない
+  const says = (words: string[]) => words.some((w) => key.includes(w))
+  const incline = chest && says(INCLINE_WORDS) && !entry.keys[0].includes('インクライン')
+  const decline = chest && says(DECLINE_WORDS) && !entry.keys[0].includes('デクライン')
   if (!incline && !decline) return entry.research ? { weights: entry.weights, research: entry.research } : { weights: entry.weights }
   if (incline) {
     weights.chestUpper = 1
@@ -340,7 +380,6 @@ export interface Suggestion {
   research?: ExerciseResearch
 }
 
-/** 候補の出どころを、画面に出す文にする */
 /** 辞書の中で、名前にいちばんよく合う種目。完全一致がなければ、名前に含まれるいちばん長い別名で選ぶ */
 function lookup(key: string): DictionaryEntry | null {
   let best: DictionaryEntry | null = null

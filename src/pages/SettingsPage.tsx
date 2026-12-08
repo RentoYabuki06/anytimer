@@ -146,7 +146,13 @@ export function SettingsPage() {
                 : t('settings.neverSynced'))}
             {syncState.status === 'offline' && t('settings.offline')}
             {syncState.status === 'error' && (
-              <span className="text-danger">{t('settings.syncFailed', { message: syncState.error ?? '' })}</span>
+              <span className="text-danger">
+                {t('settings.syncFailed', {
+                  message: syncState.error?.key
+                    ? t(syncState.error.key, { message: syncState.error.message })
+                    : (syncState.error?.message ?? ''),
+                })}
+              </span>
             )}
             <br />
             {t.rich('settings.pending', { count: <span className="tabular text-text">{pending}</span> })}

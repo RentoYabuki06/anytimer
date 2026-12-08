@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EntityTable } from 'dexie'
 import { saveProfile, type AppDb, type ExerciseRow, type MuscleOverrideRow, type SetRow } from '../db'
+import type { MessageKey } from '../i18n/messages/ja'
+import { translate } from '../i18n/translate'
 import { isCoarseId, isDetailedId, toCoarse, type Weights } from '../lib/muscleTaxonomy'
 
 // 同期の考え方
@@ -14,6 +16,21 @@ const PUSH_CHUNK = 200
 /** 取得位置をこの分だけ巻き戻して取り直す。別の端末の、開始が早く確定が遅かった書き込みを拾うため */
 const CURSOR_OVERLAP_MS = 60_000
 const EPOCH = '1970-01-01T00:00:00Z'
+
+/** 同期のどこで失敗したか。文言は src/i18n/messages/ の 'sync.*'（{message} にサーバーからのエラー文） */
+export type SyncErrorKey = Extract<MessageKey, `sync.${string}`>
+
+/** 同期の失敗。画面では key をいまの言語で訳して出す。message は日本語（ログ用） */
+export class SyncError extends Error {
+  readonly key: SyncErrorKey
+  readonly detail: string
+  constructor(key: SyncErrorKey, detail: string) {
+    super(translate('ja', key, { message: detail }))
+    this.name = 'SyncError'
+    this.key = key
+    this.detail = detail
+  }
+}
 
 interface RemoteSet {
   id: string
@@ -166,7 +183,7 @@ async function pushAll(db: AppDb, sb: SupabaseClient, userId: string) {
         deleted_at: e.deletedAt,
       })),
     )
-    if (error) throw new Error(`種目の送信に失敗: ${error.message}`)
+    if (error) throw new SyncError('sync.pushExercises', error.message)
     await markPushed(db.exercises, chunk)
   }
 
@@ -177,7 +194,7 @@ async function pushAll(db: AppDb, sb: SupabaseClient, userId: string) {
       chunk.map((o) => ({ user_id: userId, exercise_id: o.id, weights: encodeWeights(o.weights), deleted_at: o.deletedAt })),
       { onConflict: 'user_id,exercise_id' },
     )
-    if (error) throw new Error(`種目と筋肉の紐付けの送信に失敗: ${error.message}`)
+    if (error) throw new SyncError('sync.pushMuscles', error.message)
     await markPushed(db.muscleOverrides, chunk)
   }
 
@@ -196,7 +213,7 @@ async function pushAll(db: AppDb, sb: SupabaseClient, userId: string) {
         deleted_at: s.deletedAt,
       })),
     )
-    if (error) throw new Error(`記録の送信に失敗: ${error.message}`)
+    if (error) throw new SyncError('sync.pushSets', error.message)
     await markPushed(db.sets, chunk)
   }
 }
@@ -219,7 +236,7 @@ async function pullSets(db: AppDb, sb: SupabaseClient, userId: string) {
       .order('updated_at')
       .order('id')
       .range(from, from + PAGE - 1)
-    if (error) throw new Error(`記録の取得に失敗: ${error.message}`)
+    if (error) throw new SyncError('sync.pullSets', error.message)
     const rows = data as RemoteSet[]
     await mergeRemote(db.sets, rows.map(setFromRemote))
     if (rows.length > 0) newest = rows[rows.length - 1].updated_at
@@ -240,7 +257,7 @@ async function pullExercises(db: AppDb, sb: SupabaseClient, userId: string) {
       .order('updated_at')
       .order('id')
       .range(from, from + PAGE - 1)
-    if (error) throw new Error(`種目の取得に失敗: ${error.message}`)
+    if (error) throw new SyncError('sync.pullExercises', error.message)
     const rows = data as RemoteExercise[]
     await mergeRemote(db.exercises, rows.map(exerciseFromRemote))
     if (rows.length > 0) newest = rows[rows.length - 1].updated_at
@@ -261,7 +278,7 @@ async function pullMuscleOverrides(db: AppDb, sb: SupabaseClient, userId: string
       .order('updated_at')
       .order('exercise_id')
       .range(from, from + PAGE - 1)
-    if (error) throw new Error(`種目と筋肉の紐付けの取得に失敗: ${error.message}`)
+    if (error) throw new SyncError('sync.pullMuscles', error.message)
     const rows = data as RemoteMuscleOverride[]
     await mergeRemote(db.muscleOverrides, rows.map(muscleOverrideFromRemote))
     if (rows.length > 0) newest = rows[rows.length - 1].updated_at
@@ -276,7 +293,7 @@ async function pullProfile(db: AppDb, sb: SupabaseClient, userId: string) {
     .select('display_name, avatar_url, weekly_goal')
     .eq('id', userId)
     .maybeSingle()
-  if (error) throw new Error(`プロフィールの取得に失敗: ${error.message}`)
+  if (error) throw new SyncError('sync.pullProfile', error.message)
   if (data) {
     await saveProfile(db, {
       displayName: data.display_name,
@@ -302,7 +319,8 @@ export interface SyncState {
   /** offline = ログインのセッションがなく、いまは送れない */
   status: 'idle' | 'syncing' | 'error' | 'offline'
   lastSyncedAt: number | null
-  error: string | null
+  /** 失敗したとき。key があれば画面で訳し（{message} に message を差し込む）、なければ message をそのまま出す */
+  error: { key: SyncErrorKey | null; message: string } | null
 }
 
 export interface SyncEngine {
@@ -337,7 +355,11 @@ export function createSyncEngine(db: AppDb, sb: SupabaseClient | null, userId: s
         await syncOnce(db, sb, userId)
         set({ status: 'idle', lastSyncedAt: Date.now() })
       } catch (e) {
-        set({ status: 'error', error: e instanceof Error ? e.message : String(e) })
+        const error =
+          e instanceof SyncError
+            ? { key: e.key, message: e.detail }
+            : { key: null, message: e instanceof Error ? e.message : String(e) }
+        set({ status: 'error', error })
         return
       }
     } while (again)

@@ -49,7 +49,8 @@ function BarRow({
       } ${selected ? 'bg-surface-2' : ''}`}
       onClick={onClick}
     >
-      <span className={`truncate ${nested ? 'text-muted' : ''}`}>{name}</span>
+      {/* 折り返す（英語の「Triceps brachii (lateral head)」などは、切ると頭の名前が見えなくなる） */}
+      <span className={`min-w-0 leading-tight wrap-break-word ${nested ? 'text-muted' : ''}`}>{name}</span>
       <span className={`rounded-full bg-surface-2 ${nested ? 'h-1.5' : 'h-2'}`}>
         <span
           className={`block rounded-full bg-muscle ${nested ? 'h-1.5 opacity-70' : 'h-2'}`}
