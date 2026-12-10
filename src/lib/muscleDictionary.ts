@@ -1,8 +1,12 @@
 // 種目名 → 使う筋肉の辞書と、名前からの推定。
 // 種目を追加するときの候補と、利用者が紐付けを変えていない種目の集計に使う。
-// 重みは、主に使う筋肉 = 1、補助で使う筋肉 = 0.5。
+//
+// 重み: 研究にもとづく割合（muscleShares.ts。docs/research/muscle-contribution.md の表）がある種目は、
+// その割合から細かい筋肉ごとの重み（いちばん大きい筋肉 = 1、ほかは 割合 ÷ いちばん大きい割合）にする。
+// 割合が無い種目は、部位の主に使う筋肉 = 1、補助で使う筋肉 = 0.5。
 
-import type { MuscleId, Weights } from './muscles'
+import { EXERCISE_RESEARCH, researchWeights, type ExerciseResearch } from './muscleShares'
+import type { CoarseWeights, MuscleId, Weights } from './muscleTaxonomy'
 
 const CODES: Record<string, MuscleId> = {
   cu: 'chestUpper',
@@ -27,7 +31,14 @@ const CODES: Record<string, MuscleId> = {
 export interface DictionaryEntry {
   name: string
   bodyPart: string
+  /** 数えるときの重み。研究の割合があればそこから（細かい筋肉）、なければ coarse と同じ */
   weights: Weights
+  /** 部位の主 1 / 補助 0.5 による、おおまかな重み。研究の割合が無い種目と、名前の語で直すときに使う */
+  coarse: CoarseWeights
+  /** 研究にもとづく割合。無ければ undefined */
+  research?: ExerciseResearch
+  /** バリエーションとして分けた種目の、もとの種目（辞書の種目名）。部位とおおまかな重み、写真と解説はもとの種目のものを使う */
+  base?: string
   /** 照合に使う名前（正規化済み）。先頭は name 自身 */
   keys: string[]
 }
@@ -41,22 +52,34 @@ export function normalizeName(name: string): string {
     .replace(/[\s・･\-‐−_/()[\]「」、,.&＆+]/g, '')
 }
 
-function weightsOf(main: string, sub: string): Weights {
-  const weights: Weights = {}
+function weightsOf(main: string, sub: string): CoarseWeights {
+  const weights: CoarseWeights = {}
   for (const code of sub.split(' ').filter(Boolean)) weights[CODES[code]] = 0.5
   for (const code of main.split(' ').filter(Boolean)) weights[CODES[code]] = 1
   return weights
 }
 
+type RawEntry = { name: string; bodyPart?: string; coarse?: CoarseWeights; base?: string; keys: string[] }
+
 /** d(名前, 部位, 主に使う筋肉, 補助の筋肉, 別名) */
-const d = (name: string, bodyPart: string, main: string, sub = '', aliases: string[] = []): DictionaryEntry => ({
+const d = (name: string, bodyPart: string, main: string, sub = '', aliases: string[] = []): RawEntry => ({
   name,
   bodyPart,
-  weights: weightsOf(main, sub),
+  coarse: weightsOf(main, sub),
   keys: [name, ...aliases].map(normalizeName),
 })
 
-export const DICTIONARY: DictionaryEntry[] = [
+/**
+ * v(名前, もとの種目, 別名): 研究の割合が違うので分けたバリエーション。
+ * 部位とおおまかな重みは、もとの種目と同じにする（研究の割合は muscleShares.ts の、この名前の行）。
+ */
+const v = (name: string, base: string, aliases: string[] = []): RawEntry => ({
+  name,
+  base,
+  keys: [name, ...aliases].map(normalizeName),
+})
+
+const RAW: RawEntry[] = [
   // --- 胸 ---
   d('ベンチプレス', '胸', 'cl', 'cu df tri', ['バーベルベンチプレス', 'ベンチ', 'bench press', 'フラットベンチプレス']),
   d('インクラインベンチプレス', '胸', 'cu', 'cl df tri', ['インクラインプレス', 'インクラインバーベルプレス', 'incline bench']),
@@ -80,15 +103,19 @@ export const DICTIONARY: DictionaryEntry[] = [
   d('ダンベルプルオーバー', '胸', 'la cl', 'tri', ['プルオーバー', 'バーベルプルオーバー']),
 
   // --- 背中 ---
-  d('デッドリフト', '背中', 'ha gl er', 'tr la fo', ['バーベルデッドリフト', 'deadlift', 'コンベンショナルデッドリフト', 'トラップバーデッドリフト', 'ヘックスバーデッドリフト', 'デフィシットデッドリフト']),
+  d('デッドリフト', '背中', 'ha gl er', 'tr la fo', ['バーベルデッドリフト', 'deadlift', 'コンベンショナルデッドリフト', 'デフィシットデッドリフト']),
+  v('トラップバーデッドリフト', 'デッドリフト', ['ヘックスバーデッドリフト']),
   d('スモウデッドリフト', '背中', 'gl qu ha', 'er tr fo', ['相撲デッドリフト', 'ワイドデッドリフト', 'ワイドスタンスデッドリフト']),
   d('ハーフデッドリフト', '背中', 'er tr', 'gl ha la fo', ['ラックプル', 'トップサイドデッドリフト', 'ブロックプル']),
-  d('懸垂', '背中', 'la', 'bi dr fo', ['チンニング', 'プルアップ', 'pull up', 'ワイドグリップチンニング', '加重懸垂', 'アシスト懸垂', 'アシストチンニング']),
+  d('懸垂', '背中', 'la', 'bi dr fo', ['チンニング', 'プルアップ', 'pull up', 'ワイドグリップチンニング', '加重懸垂']),
+  v('アシスト懸垂', '懸垂', ['アシストチンニング']),
   d('逆手懸垂', '背中', 'la bi', 'dr fo', ['チンアップ', 'chin up', 'リバースグリップチンニング', 'アンダーグリップチンニング']),
-  d('ラットプルダウン', '背中', 'la', 'bi dr', ['ラットプル', 'プルダウン', 'フロントプルダウン', 'ワイドグリッププルダウン', 'lat pulldown', 'ラットマシン', 'ナローグリッププルダウン', 'パラレルグリッププルダウン']),
+  d('ラットプルダウン', '背中', 'la', 'bi dr', ['ラットプル', 'プルダウン', 'フロントプルダウン', 'ワイドグリッププルダウン', 'lat pulldown', 'ラットマシン']),
+  v('ナローグリッププルダウン', 'ラットプルダウン', ['パラレルグリッププルダウン']),
   d('ビハインドネックプルダウン', '背中', 'la', 'bi dr tr', ['バックプルダウン', 'ビハインドネックラットプルダウン']),
   d('リバースグリップラットプルダウン', '背中', 'la bi', 'dr', ['リバースグリッププルダウン', 'アンダーグリッププルダウン', '逆手ラットプルダウン']),
-  d('ベントオーバーロウ', '背中', 'la tr', 'dr bi er', ['ベントオーバーロー', 'ベントオーバーローイング', 'バーベルロウ', 'バーベルロー', 'ベントロー', 'ベントロウ', 'bent over row', 'ペンドレイロウ', 'ペンドレーロウ']),
+  d('ベントオーバーロウ', '背中', 'la tr', 'dr bi er', ['ベントオーバーロー', 'ベントオーバーローイング', 'バーベルロウ', 'バーベルロー', 'ベントロー', 'ベントロウ', 'bent over row']),
+  v('ペンドレイロウ', 'ベントオーバーロウ', ['ペンドレーロウ']),
   d('ワンハンドダンベルロウ', '背中', 'la', 'tr dr bi', ['ワンハンドロウ', 'ワンハンドロー', 'ワンハンドローイング', 'ダンベルロウ', 'ダンベルロー', 'ダンベルローイング', 'ワンハンドダンベルロー']),
   d('シーテッドロウ', '背中', 'la tr', 'dr bi', ['シーテッドロー', 'シーテッドローイング', 'ケーブルロウ', 'ケーブルロー', 'ケーブルローイング', 'ロープーリー', 'ロープーリーロウ', 'ローロー', 'seated row']),
   d('マシンロウ', '背中', 'la tr', 'dr bi', ['マシンロー', 'マシンローイング', 'ローイングマシン', 'ハンマーロウ', 'ハンマーストレングスロウ', 'チェストサポーテッドロウ', 'チェストサポートロウ', 'ローイング']),
@@ -106,7 +133,10 @@ export const DICTIONARY: DictionaryEntry[] = [
   d('マシンショルダープレス', '肩', 'df', 'ds tri', ['ショルダープレスマシン', 'スミスショルダープレス', 'スミスマシンショルダープレス']),
   d('アーノルドプレス', '肩', 'df ds', 'tri'),
   d('バックプレス', '肩', 'ds df', 'tri tr', ['ビハインドネックプレス']),
-  d('サイドレイズ', '肩', 'ds', 'tr', ['ラテラルレイズ', 'サイドラテラルレイズ', 'サイドラテラル', 'ダンベルサイドレイズ', 'ケーブルサイドレイズ', 'マシンサイドレイズ', 'サイドレイズマシン', 'インクラインサイドレイズ', 'lateral raise']),
+  d('サイドレイズ', '肩', 'ds', 'tr', ['ラテラルレイズ', 'サイドラテラルレイズ', 'サイドラテラル', 'ダンベルサイドレイズ', 'lateral raise']),
+  v('ケーブルサイドレイズ', 'サイドレイズ'),
+  v('マシンサイドレイズ', 'サイドレイズ', ['サイドレイズマシン']),
+  v('インクラインサイドレイズ', 'サイドレイズ'),
   d('フロントレイズ', '肩', 'df', 'ds cu', ['ダンベルフロントレイズ', 'バーベルフロントレイズ', 'ケーブルフロントレイズ', 'プレートフロントレイズ']),
   d('リアレイズ', '肩', 'dr', 'tr', ['リアデルトレイズ', 'リアラテラルレイズ', 'ベントオーバーラテラルレイズ', 'ベントオーバーサイドレイズ', 'ダンベルリアレイズ', 'リアラテラル']),
   d('リアデルトフライ', '肩', 'dr', 'tr', ['リアデルト', 'リアフライ', 'リバースフライ', 'リバースペックフライ', 'リバースペックデック', 'リバースバタフライ', 'ケーブルリアフライ', 'リアデルトマシン']),
@@ -125,7 +155,8 @@ export const DICTIONARY: DictionaryEntry[] = [
   d('リバースカール', '腕', 'fo', 'bi', ['リバースアームカール', 'リバースバーベルカール']),
   d('リストカール', '腕', 'fo', '', ['リバースリストカール', 'リストエクステンション', 'リストローラー']),
   d('グリッパー', '腕', 'fo', '', ['ハンドグリップ', 'ハンドグリッパー']),
-  d('トライセプスプレスダウン', '腕', 'tri', '', ['プレスダウン', 'プッシュダウン', 'トライセプスプッシュダウン', 'トライセッププッシュダウン', 'ケーブルプレスダウン', 'ケーブルプッシュダウン', 'ローププレスダウン', 'ローププッシュダウン', 'pushdown']),
+  d('トライセプスプレスダウン', '腕', 'tri', '', ['プレスダウン', 'プッシュダウン', 'トライセプスプッシュダウン', 'トライセッププッシュダウン', 'ケーブルプレスダウン', 'ケーブルプッシュダウン', 'pushdown']),
+  v('ローププレスダウン', 'トライセプスプレスダウン', ['ローププッシュダウン']),
   d('トライセプスエクステンション', '腕', 'tri', '', ['トライセップスエクステンション', 'フレンチプレス', 'オーバーヘッドエクステンション', 'オーバーヘッドトライセプスエクステンション', 'ダンベルトライセプスエクステンション', 'ケーブルトライセプスエクステンション', 'トライセプスエクステンションマシン', 'ワンハンドフレンチプレス']),
   d('スカルクラッシャー', '腕', 'tri', '', ['ライイングトライセプスエクステンション', 'ライイングエクステンション', 'ライイングフレンチプレス']),
   d('トライセプスキックバック', '腕', 'tri', 'dr', ['キックバック', 'ダンベルキックバック']),
@@ -135,21 +166,31 @@ export const DICTIONARY: DictionaryEntry[] = [
   d('ディップスマシン', '腕', 'tri', 'cl df', ['マシンディップス', 'シーテッドディップス', 'ディップマシン']),
 
   // --- 脚 ---
-  d('スクワット', '脚', 'qu gl', 'ha er', ['バーベルスクワット', 'バックスクワット', 'フルスクワット', 'ハーフスクワット', 'パラレルスクワット', 'ローバースクワット', 'ハイバースクワット', 'ボックススクワット', 'ポーズスクワット', 'ポーズドスクワット', 'squat']),
+  d('スクワット', '脚', 'qu gl', 'ha er', ['バーベルスクワット', 'バックスクワット', 'フルスクワット', 'ハーフスクワット', 'パラレルスクワット', 'ハイバースクワット', 'squat']),
+  v('ローバースクワット', 'スクワット'),
+  v('ボックススクワット', 'スクワット'),
+  v('ポーズスクワット', 'スクワット', ['ポーズドスクワット']),
   d('フロントスクワット', '脚', 'qu', 'gl er ab'),
   d('スミスマシンスクワット', '脚', 'qu gl', 'ha', ['スミススクワット']),
   d('ハックスクワット', '脚', 'qu', 'gl ha', ['ハックスクワットマシン', 'ペンデュラムスクワット', 'vスクワット']),
   d('ゴブレットスクワット', '脚', 'qu gl', 'ha ab', ['ダンベルスクワット', 'ケトルベルスクワット']),
   d('自重スクワット', '脚', 'qu gl', 'ha', ['エアスクワット', 'ノーマルスクワット']),
   d('ワイドスクワット', '脚', 'qu gl', 'ha', ['スモウスクワット', '相撲スクワット', 'ワイドスタンススクワット']),
-  d('ブルガリアンスクワット', '脚', 'qu gl', 'ha', ['ブルガリアン', 'スプリットスクワット', 'ブルガリアンスプリットスクワット']),
-  d('ランジ', '脚', 'qu gl', 'ha', ['フォワードランジ', 'フロントランジ', 'バックランジ', 'リバースランジ', 'ウォーキングランジ', 'ダンベルランジ', 'バーベルランジ', 'サイドランジ', 'lunge']),
+  d('ブルガリアンスクワット', '脚', 'qu gl', 'ha', ['ブルガリアン', 'ブルガリアンスプリットスクワット']),
+  v('スプリットスクワット', 'ブルガリアンスクワット'),
+  d('ランジ', '脚', 'qu gl', 'ha', ['フォワードランジ', 'フロントランジ', 'ダンベルランジ', 'バーベルランジ', 'lunge']),
+  v('バックランジ', 'ランジ', ['リバースランジ']),
+  v('ウォーキングランジ', 'ランジ'),
+  v('サイドランジ', 'ランジ'),
   d('ピストルスクワット', '脚', 'qu gl', 'ha', ['片足スクワット', 'シシースクワット']),
   d('ジャンプスクワット', '脚', 'qu gl', 'ha ca', ['スクワットジャンプ', 'ボックスジャンプ']),
   d('ステップアップ', '脚', 'qu gl', 'ha ca', ['踏み台昇降']),
-  d('レッグプレス', '脚', 'qu', 'gl ha', ['レッグプレスマシン', '45度レッグプレス', 'シーテッドレッグプレス', '片足レッグプレス', 'シングルレッグプレス', 'leg press']),
+  d('レッグプレス', '脚', 'qu', 'gl ha', ['レッグプレスマシン', '45度レッグプレス', 'シーテッドレッグプレス', 'leg press']),
+  v('片足レッグプレス', 'レッグプレス', ['シングルレッグプレス']),
   d('レッグエクステンション', '脚', 'qu', '', ['レッグエクステンションマシン', 'leg extension']),
-  d('レッグカール', '脚', 'ha', '', ['ライイングレッグカール', 'シーテッドレッグカール', 'プローンレッグカール', 'レッグカールマシン', 'スタンディングレッグカール', 'leg curl']),
+  d('レッグカール', '脚', 'ha', '', ['シーテッドレッグカール', 'レッグカールマシン', 'leg curl']),
+  v('ライイングレッグカール', 'レッグカール', ['プローンレッグカール']),
+  v('スタンディングレッグカール', 'レッグカール'),
   d('ルーマニアンデッドリフト', '脚', 'ha gl', 'er fo', ['rdl', 'ルーマニアン', 'スティッフレッグドデッドリフト', 'スティッフレッグデッドリフト', 'スティフレッグデッドリフト', 'ダンベルデッドリフト', 'ダンベルルーマニアンデッドリフト']),
   d('ノルディックハムストリングカール', '脚', 'ha', 'gl', ['ノルディック', 'ノルディックハム', 'グルートハムレイズ', 'ghr']),
   d('ヒップスラスト', '脚', 'gl', 'ha qu', ['バーベルヒップスラスト', 'ヒップスラスター', 'ヒップスラストマシン', 'hip thrust']),
@@ -158,7 +199,8 @@ export const DICTIONARY: DictionaryEntry[] = [
   d('ヒップアブダクション', '脚', 'gl', '', ['アブダクション', 'アブダクター', 'アウターサイ', 'アブダクションマシン']),
   // 内転筋は集計の対象にないので、紐付けなし
   d('ヒップアダクション', '脚', '', '', ['アダクション', 'アダクター', 'インナーサイ', 'アダクションマシン']),
-  d('カーフレイズ', '脚', 'ca', '', ['スタンディングカーフレイズ', 'シーテッドカーフレイズ', 'ドンキーカーフレイズ', 'カーフ', 'カーフレイズマシン', 'カーフプレス', 'calf raise']),
+  d('カーフレイズ', '脚', 'ca', '', ['スタンディングカーフレイズ', 'ドンキーカーフレイズ', 'カーフ', 'カーフレイズマシン', 'カーフプレス', 'calf raise']),
+  v('シーテッドカーフレイズ', 'カーフレイズ'),
   d('ケトルベルスイング', '脚', 'gl ha', 'er df ab', ['スイング', 'スウィング', 'ケトルベルスウィング']),
   d('パワークリーン', '脚', 'gl qu ha tr', 'er df ca fo', ['クリーン', 'ハングクリーン', 'クリーンアンドジャーク', 'ハイクリーン']),
   d('スナッチ', '脚', 'gl qu ha tr', 'er df ds fo', ['パワースナッチ', 'ハングスナッチ']),
@@ -170,7 +212,8 @@ export const DICTIONARY: DictionaryEntry[] = [
   d('クランチ', '腹', 'ab', '', ['腹筋', 'アブドミナルクランチ', 'アブクランチ', 'アブドミナル', 'アブドミナルマシン', 'アブベンチ', 'crunch']),
   d('シットアップ', '腹', 'ab', 'ob', ['上体起こし', 'デクラインシットアップ', 'sit up']),
   d('ケーブルクランチ', '腹', 'ab', 'ob', ['ロープクランチ']),
-  d('レッグレイズ', '腹', 'ab', 'ob', ['ハンギングレッグレイズ', 'ライイングレッグレイズ', 'ニーレイズ', 'ハンギングニーレイズ', 'リバースクランチ', '足上げ腹筋', 'キャプテンチェア', 'トーズトゥバー']),
+  d('レッグレイズ', '腹', 'ab', 'ob', ['ライイングレッグレイズ', 'リバースクランチ', '足上げ腹筋']),
+  v('ハンギングレッグレイズ', 'レッグレイズ', ['ニーレイズ', 'ハンギングニーレイズ', 'キャプテンチェア', 'トーズトゥバー']),
   d('アブローラー', '腹', 'ab', 'ob la', ['腹筋ローラー', 'コロコロ', 'アブホイール', '立ちコロ', '膝コロ', 'ab roller']),
   d('プランク', '腹', 'ab', 'ob', ['フロントプランク', 'フロントブリッジ', 'plank']),
   d('サイドプランク', '腹', 'ob', 'ab', ['サイドブリッジ']),
@@ -183,8 +226,30 @@ export const DICTIONARY: DictionaryEntry[] = [
   d('ウッドチョップ', '腹', 'ob', 'ab df', ['ウッドチョッパー', 'ケーブルウッドチョップ', 'ケーブルツイスト']),
 ]
 
+function finish(raw: RawEntry[]): DictionaryEntry[] {
+  const byName = new Map(raw.map((e) => [e.name, e]))
+  return raw.map((e) => {
+    const base = e.base ? byName.get(e.base) : undefined
+    if (e.base && !base?.coarse) throw new Error(`もとの種目が無い: ${e.base}`)
+    const bodyPart = e.bodyPart ?? base!.bodyPart!
+    const coarse = e.coarse ?? base!.coarse!
+    const research = EXERCISE_RESEARCH.get(e.name)
+    return {
+      name: e.name,
+      bodyPart,
+      weights: research ? researchWeights(research) : coarse,
+      coarse,
+      ...(research ? { research } : {}),
+      ...(e.base ? { base: e.base } : {}),
+      keys: e.keys,
+    }
+  })
+}
+
+export const DICTIONARY: DictionaryEntry[] = finish(RAW)
+
 /** 辞書にも名前の決まりにも当たらないときの、部位からのおおまかな割り当て */
-const BY_BODY_PART: Record<string, Weights> = {
+const BY_BODY_PART: Record<string, CoarseWeights> = {
   胸: weightsOf('cl', 'cu'),
   背中: weightsOf('la', 'tr'),
   脚: weightsOf('qu', 'gl ha'),
@@ -194,7 +259,7 @@ const BY_BODY_PART: Record<string, Weights> = {
 }
 
 /** 辞書に無い名前を、含まれる語から推定する。上から順に試す */
-function byKeyword(key: string, bodyPart: string): Weights | null {
+function byKeyword(key: string, bodyPart: string): CoarseWeights | null {
   const has = (...words: string[]) => words.some((w) => key.includes(normalizeName(w)))
   if (has('カール')) {
     if (has('レッグ', 'ハム')) return weightsOf('ha', '')
@@ -240,19 +305,26 @@ function byKeyword(key: string, bodyPart: string): Weights | null {
   return null
 }
 
-/** 名前に付いた語で、辞書の割り当てを少し直す */
-function adjust(entry: DictionaryEntry, key: string): Weights {
-  const weights = { ...entry.weights }
+/**
+ * 名前に付いた語で、辞書の割り当てを少し直す（例: 辞書に無い「インクライン ケーブルフライ」）。
+ * 研究の割合は、その種目そのもの（辞書の名前と別名）についてのものなので、語で直すときは使わず、
+ * おおまかな重みを直して返す。直さないときは、研究の割合があればそれを使う。
+ */
+function adjust(entry: DictionaryEntry, key: string): { weights: Weights; research?: ExerciseResearch } {
+  const weights = { ...entry.coarse }
   const chest = weights.chestLower === 1 || weights.chestUpper === 1
-  if (chest && key.includes('インクライン') && !entry.keys[0].includes('インクライン')) {
+  const incline = chest && key.includes('インクライン') && !entry.keys[0].includes('インクライン')
+  const decline = chest && key.includes('デクライン') && !entry.keys[0].includes('デクライン')
+  if (!incline && !decline) return entry.research ? { weights: entry.weights, research: entry.research } : { weights: entry.weights }
+  if (incline) {
     weights.chestUpper = 1
     weights.chestLower = 0.5
   }
-  if (chest && key.includes('デクライン') && !entry.keys[0].includes('デクライン')) {
+  if (decline) {
     weights.chestLower = 1
     delete weights.chestUpper
   }
-  return weights
+  return { weights }
 }
 
 export type SuggestionSource =
@@ -264,6 +336,8 @@ export type SuggestionSource =
 export interface Suggestion {
   weights: Weights
   source: SuggestionSource
+  /** 重みが研究にもとづく割合から来ているとき、その割合と根拠 */
+  research?: ExerciseResearch
 }
 
 /** 候補の出どころを、画面に出す文にする */
@@ -302,7 +376,7 @@ export function suggestMuscles(exercise: { name: string; bodyPart: string }): Su
   const entry = key ? lookup(key) : null
   const keyword = entry ? null : byKeyword(key, exercise.bodyPart)
   const result: Suggestion = entry
-    ? { weights: adjust(entry, key), source: { kind: 'dictionary', name: entry.name, bodyPart: entry.bodyPart } }
+    ? { ...adjust(entry, key), source: { kind: 'dictionary', name: entry.name, bodyPart: entry.bodyPart } }
     : keyword
       ? { weights: keyword, source: { kind: 'keyword' } }
       : exercise.bodyPart in BY_BODY_PART

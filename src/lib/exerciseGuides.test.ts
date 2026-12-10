@@ -22,6 +22,20 @@ describe('種目の解説', () => {
     expect(guideOf({ name: 'スミスマシンローバースクワット', bodyPart: '脚' })?.guide.photo).toBeTruthy()
   })
 
+  it('バリエーションとして分けた種目は、もとの種目の写真と手順を借り、違いを書いてある', () => {
+    const variants = DICTIONARY.filter((d) => d.base)
+    expect(variants.length).toBeGreaterThan(0)
+    for (const entry of variants) {
+      const guide = EXERCISE_GUIDES.get(entry.name)!
+      const base = EXERCISE_GUIDES.get(entry.base!)!
+      expect(guide.variantOf?.name, entry.name).toBe(entry.base)
+      expect(guide.variantOf?.difference.length, entry.name).toBeGreaterThan(10)
+      expect(guide.photo).toBe(base.photo)
+      expect(guide.steps).toBe(base.steps)
+    }
+    expect(guideOf({ name: 'ローバースクワット', bodyPart: '脚' })?.name).toBe('ローバースクワット')
+  })
+
   it('辞書に当たらない種目は null', () => {
     expect(guideOf({ name: 'なぞの体操', bodyPart: 'その他' })).toBeNull()
   })
