@@ -101,7 +101,7 @@ npm run deploy       # ビルドして dist を公開する
 
 ## 無料枠で気をつけること（2026 年 12 月時点）
 
-- **Supabase**: 無料プロジェクトは 1 週間使われないと一時停止する（ダッシュボードから再開できる）。アプリからのリクエストも利用に数えられるので、誰かが週 1 回開いていれば止まらない。データベースは 1 プロジェクト 500 MB まで、無料プロジェクトは 2 つまで。
+- **Supabase**: 無料プロジェクトは 1 週間使われないと一時停止する（ダッシュボードから再開できる）。アプリからのリクエストも利用に数えられるので、誰かが週 1 回開いていれば止まらない。誰も開かない週のために、GitHub Actions（[.github/workflows/supabase-keepalive.yml](.github/workflows/supabase-keepalive.yml)）が週 2 回データベースに問い合わせる。リポジトリの Secrets に `SUPABASE_URL` と `SUPABASE_ANON_KEY`（`.env.local` と同じ値）を登録しておく。失敗すると GitHub からメールが届く。データベースは 1 プロジェクト 500 MB まで、無料プロジェクトは 2 つまで。
 - **Cloudflare Pages**: 静的ファイルの配信は無制限。ビルドは月 500 回まで。
 
 条件は変わることがあるので、[Supabase の料金ページ](https://supabase.com/pricing) と [Cloudflare Pages の制限](https://developers.cloudflare.com/pages/platform/limits/) で確認すること。
