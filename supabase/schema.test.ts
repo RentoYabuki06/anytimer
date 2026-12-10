@@ -3,6 +3,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { PRESET_EXERCISES } from '../src/db/presets'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -47,6 +48,10 @@ beforeAll(async () => {
   `)
   await db.exec(readFileSync(new URL('./migrations/0001_init.sql', import.meta.url), 'utf8'))
   await db.exec(readFileSync(new URL('./migrations/0002_exercise_muscles.sql', import.meta.url), 'utf8'))
+  // 0003 は何度流しても失敗しない（既にある id は飛ばす）
+  const variations = readFileSync(new URL('./migrations/0003_exercise_variations.sql', import.meta.url), 'utf8')
+  await db.exec(variations)
+  await db.exec(variations)
 
   await db.query(`insert into auth.users values ($1, 'a@example.com', '{"full_name": "Aさん"}')`, [A])
   await db.query(`insert into auth.users values ($1, 'b@example.com', '{}')`, [B])
@@ -86,7 +91,7 @@ describe('グループに入る前', () => {
   it('プリセット種目は誰でも読める', async () => {
     await as(B, async () => {
       const r = await db.query('select * from public.exercises')
-      expect(r.rows).toHaveLength(20)
+      expect(r.rows).toHaveLength(PRESET_EXERCISES.length)
     })
   })
 
