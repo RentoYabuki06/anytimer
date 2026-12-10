@@ -1,8 +1,11 @@
 import { useState } from 'react'
+import { CompactLanguagePicker } from '../components/LanguagePicker'
 import { Button } from '../components/ui'
+import { useT } from '../i18n'
 import { supabase } from '../lib/supabase'
 
 export function LoginPage() {
+  const t = useT()
   const [error, setError] = useState<string | null>(null)
 
   const signIn = async () => {
@@ -11,19 +14,20 @@ export function LoginPage() {
       provider: 'google',
       options: { redirectTo: window.location.origin },
     })
-    if (error) setError(`ログインを始められませんでした: ${error.message}`)
+    if (error) setError(t('login.error', { message: error.message }))
   }
 
   return (
     <div className="mx-auto flex h-full max-w-md flex-col justify-center gap-6 px-6">
       <div>
         <h1 className="text-3xl font-bold">anytimer</h1>
-        <p className="pt-2 text-muted">すぐ記録できて、伸びが見えて、友人と競える筋トレ記録。</p>
+        <p className="pt-2 text-muted">{t('login.tagline')}</p>
       </div>
       <Button variant="primary" className="w-full text-lg" onClick={signIn}>
-        Google でログイン
+        {t('login.google')}
       </Button>
       {error && <p className="text-danger">{error}</p>}
+      <CompactLanguagePicker />
     </div>
   )
 }

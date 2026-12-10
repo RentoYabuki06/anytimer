@@ -2,6 +2,8 @@
 // 写真のない種目（辞書に当たらない、自分で追加した種目など）は、部位の頭文字を出す。
 
 import { useEffect, useState } from 'react'
+import { useT } from '../i18n'
+import { bodyPartName } from '../i18n/names'
 import { guideOf, photoUrl } from '../lib/exerciseGuides'
 
 type ExerciseLike = { name: string; bodyPart: string }
@@ -14,12 +16,13 @@ export function ExerciseIcon({
   exercise: ExerciseLike | undefined
   className?: string
 }) {
+  const t = useT()
   const photo = exercise ? guideOf(exercise)?.guide.photo : null
   const box = `shrink-0 overflow-hidden rounded-xl bg-surface-2 ${className}`
   if (!photo) {
     return (
       <span aria-hidden="true" className={`flex items-center justify-center text-sm font-bold text-muted ${box}`}>
-        {exercise?.bodyPart.slice(0, 1) ?? '？'}
+        {exercise ? [...bodyPartName(exercise.bodyPart, t.lang)][0] : '？'}
       </span>
     )
   }
@@ -40,6 +43,7 @@ const FRAME_MS = 1100
 
 /** 開始と終了の姿勢を交互に見せる。タップで止める・動かす */
 export function ExerciseMotion({ photo, name }: { photo: string; name: string }) {
+  const t = useT()
   const [frame, setFrame] = useState<0 | 1>(0)
   const [playing, setPlaying] = useState(
     () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -54,7 +58,7 @@ export function ExerciseMotion({ photo, name }: { photo: string; name: string })
   return (
     <button
       type="button"
-      aria-label={`${name}の動き。タップで${playing ? '止める' : '動かす'}`}
+      aria-label={t('photo.motion', { name, action: playing ? t('photo.pause') : t('photo.play') })}
       className="relative block aspect-[3/2] w-full overflow-hidden rounded-2xl bg-surface-2"
       onClick={() => {
         if (playing) setPlaying(false)
@@ -76,7 +80,7 @@ export function ExerciseMotion({ photo, name }: { photo: string; name: string })
         />
       ))}
       <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">
-        {playing ? (frame === 0 ? '開始' : '終了') : '▶ タップで再生'}
+        {playing ? (frame === 0 ? t('photo.start') : t('photo.end')) : t('photo.tapToPlay')}
       </span>
     </button>
   )

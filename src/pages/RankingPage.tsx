@@ -4,6 +4,8 @@ import { useAllSets, useApp, useExercises, useProfile, useToday } from '../app/c
 import { Button, Card, PageTitle, Segmented } from '../components/ui'
 import { PRESET_EXERCISES } from '../db/presets'
 import { mockFriends } from '../db/seed'
+import { useT, type MessageKey } from '../i18n'
+import { exerciseName } from '../i18n/names'
 import { monthStart, weekStart } from '../lib/date'
 import { statsFromSets, type GroupStats } from '../lib/groupStats'
 import {
@@ -22,30 +24,31 @@ interface Group {
   invite_code: string
 }
 
-/** ローカルモードで見せる、架空のグループ */
-const MOCK_GROUP: Group = { id: 'mock', name: 'モックのグループ', invite_code: '' }
+/** ローカルモードで見せる、架空のグループ（名前は画面の言語で出す） */
+const MOCK_GROUP: Group = { id: 'mock', name: '', invite_code: '' }
 
 type Metric = 'growth' | 'streak' | 'count' | 'volume'
 type Period = 'week' | 'month'
 
-const METRICS: { value: Metric; label: string }[] = [
-  { value: 'growth', label: '伸び率' },
-  { value: 'streak', label: '継続' },
-  { value: 'count', label: '回数' },
-  { value: 'volume', label: '総挙上量' },
+const METRICS: { value: Metric; label: MessageKey }[] = [
+  { value: 'growth', label: 'ranking.metric.growth' },
+  { value: 'streak', label: 'ranking.metric.streak' },
+  { value: 'count', label: 'ranking.metric.count' },
+  { value: 'volume', label: 'ranking.metric.volume' },
 ]
 
-const METRIC_NOTE: Record<Metric, string> = {
-  growth: '推定 1RM の、直近 30 日の最高値 ÷ その前の 30 日の最高値',
-  streak: '週の目標回数を連続で達成している週数',
-  count: 'トレーニングした日数',
-  volume: '重量 × 回数の合計',
+const METRIC_NOTE: Record<Metric, MessageKey> = {
+  growth: 'ranking.note.growth',
+  streak: 'ranking.note.streak',
+  count: 'ranking.note.count',
+  volume: 'ranking.note.volume',
 }
 
 const SELECTED_GROUP_KEY = 'anytimer:group'
 
 export function RankingPage() {
   const { userId, mode, sync } = useApp()
+  const t = useT()
   const todayYmd = useToday()
   const exercises = useExercises()
   const [groups, setGroups] = useState<Group[] | null>(null)
@@ -54,7 +57,8 @@ export function RankingPage() {
   const [metric, setMetric] = useState<Metric>('growth')
   const [period, setPeriod] = useState<Period>('week')
   const [exerciseId, setExerciseId] = useState(PRESET_EXERCISES[0].id)
-  const [error, setError] = useState<string | null>(null)
+  /** 取得の失敗。文言は画面の言語で出すので、鍵と元のメッセージを持つ */
+  const [error, setError] = useState<{ key: MessageKey; message: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [managing, setManaging] = useState(false)
 
@@ -68,20 +72,20 @@ export function RankingPage() {
     const me = {
       member: {
         user_id: userId,
-        display_name: profile.displayName || 'あなた',
+        display_name: profile.displayName || t('ranking.you'),
         avatar_url: null,
         weekly_goal: profile.weeklyGoal,
       },
       sets: ownSets ?? [],
     }
     return statsFromSets([me, ...mockFriends(todayYmd)], exerciseId)
-  }, [mode, userId, profile, ownSets, todayYmd, exerciseId])
+  }, [mode, userId, profile, ownSets, todayYmd, exerciseId, t])
   const stats = mode === 'local' ? mockStats : remoteStats
 
   const loadGroups = useCallback(async () => {
     if (!supabase) return
     const { data, error } = await supabase.from('groups').select('id, name, invite_code').order('created_at')
-    if (error) setError(`グループの取得に失敗しました: ${error.message}`)
+    if (error) setError({ key: 'ranking.loadGroupsFailed', message: error.message })
     else setGroups(data)
   }, [])
 
@@ -99,7 +103,7 @@ export function RankingPage() {
       p_group: group.id,
       p_exercise: exerciseId,
     })
-    if (error) setError(`ランキングの取得に失敗しました: ${error.message}`)
+    if (error) setError({ key: 'ranking.loadFailed', message: error.message })
     else setStats(data as GroupStats)
     setLoading(false)
   }, [group, exerciseId, sync])
@@ -124,10 +128,10 @@ export function RankingPage() {
         text = formatGrowth(score)
       } else if (metric === 'streak') {
         score = weeklyStreak(dates, m.weekly_goal, todayYmd)
-        text = `${score} 週`
+        text = t('ranking.weeks', { n: score })
       } else if (metric === 'count') {
         score = countDaysInRange(dates, from, todayYmd)
-        text = `${score} 回`
+        text = t('ranking.times', { n: score })
       } else {
         score = sumInRange(volume, from, todayYmd)
         text = `${formatKg(score)} kg`
@@ -140,7 +144,7 @@ export function RankingPage() {
       ...r,
       rank: r.score === null ? null : scored.findIndex((x) => x.score === r.score) + 1,
     }))
-  }, [stats, metric, from, todayYmd])
+  }, [stats, metric, from, todayYmd, t])
 
   return (
     <div className="flex flex-col gap-3">
@@ -148,28 +152,25 @@ export function RankingPage() {
         right={
           groups && groups.length > 0 ? (
             <button type="button" className="min-h-10 px-2 text-accent" onClick={() => setManaging(!managing)}>
-              {managing ? '閉じる' : 'グループ'}
+              {managing ? t('common.close') : t('ranking.groups')}
             </button>
           ) : null
         }
       >
-        ランキング
+        {t('tab.ranking')}
       </PageTitle>
 
       {mode === 'local' && (
         <Card>
-          <p className="text-sm text-muted">
-            モックの表示です。自分の行は、この端末の記録（設定タブで入れたモックデータを含む）から計算しています。ほかの 4
-            人は架空の友人です。実際の友人と競うには、README の手順で Supabase を設定してください。
-          </p>
+          <p className="text-sm text-muted">{t('ranking.mockNote')}</p>
         </Card>
       )}
 
       {error && (
         <Card>
-          <p className="text-danger">{error}</p>
+          <p className="text-danger">{t(error.key, { message: error.message })}</p>
           <Button className="mt-3 w-full" onClick={() => (groups ? loadStats() : loadGroups())}>
-            もう一度試す
+            {t('common.retry')}
           </Button>
         </Card>
       )}
@@ -193,7 +194,7 @@ export function RankingPage() {
         <>
           {groups && groups.length > 1 && (
             <select
-              aria-label="グループ"
+              aria-label={t('ranking.group')}
               className="min-h-11 rounded-xl bg-surface px-3"
               value={group.id}
               onChange={(e) => {
@@ -210,11 +211,16 @@ export function RankingPage() {
             </select>
           )}
 
-          <Segmented label="指標" options={METRICS} value={metric} onChange={setMetric} />
+          <Segmented
+            label={t('ranking.metric')}
+            options={METRICS.map((m) => ({ value: m.value, label: t(m.label) }))}
+            value={metric}
+            onChange={setMetric}
+          />
 
           {metric === 'growth' && (
             <select
-              aria-label="種目"
+              aria-label={t('common.exercise')}
               className="min-h-11 rounded-xl bg-surface px-3"
               value={exerciseId}
               onChange={(e) => setExerciseId(e.target.value)}
@@ -223,26 +229,26 @@ export function RankingPage() {
                 .filter((e) => e.ownerId === null)
                 .map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.name}
+                    {exerciseName(e.name, t.lang)}
                   </option>
                 ))}
             </select>
           )}
           {(metric === 'count' || metric === 'volume') && (
             <Segmented
-              label="期間"
+              label={t('common.period')}
               value={period}
               onChange={setPeriod}
               options={[
-                { value: 'week', label: '今週' },
-                { value: 'month', label: '今月' },
+                { value: 'week', label: t('period.week') },
+                { value: 'month', label: t('period.month') },
               ]}
             />
           )}
 
           <Card>
             <div className="flex items-baseline justify-between gap-2 pb-1">
-              <h2 className="font-bold">{group.name}</h2>
+              <h2 className="font-bold">{group === MOCK_GROUP ? t('ranking.mockGroup') : group.name}</h2>
               {mode === 'cloud' && (
                 <button
                   type="button"
@@ -250,12 +256,12 @@ export function RankingPage() {
                   disabled={loading}
                   onClick={loadStats}
                 >
-                  {loading ? '更新中…' : '更新'}
+                  {loading ? t('ranking.refreshing') : t('ranking.refresh')}
                 </button>
               )}
             </div>
             <p className="pb-2 text-xs text-muted">{METRIC_NOTE[metric]}</p>
-            {stats === null && !error && <p className="py-6 text-center text-muted">読み込み中…</p>}
+            {stats === null && !error && <p className="py-6 text-center text-muted">{t('common.loading')}</p>}
             <ol>
               {rows.map((r) => (
                 <li
@@ -279,7 +285,7 @@ export function RankingPage() {
                   )}
                   <span className="min-w-0 flex-1 truncate">
                     {r.display_name}
-                    {r.user_id === userId && <span className="pl-1 text-xs text-muted">（自分）</span>}
+                    {r.user_id === userId && <span className="pl-1 text-xs text-muted">{t('ranking.me')}</span>}
                   </span>
                   <span className="tabular">{r.text}</span>
                 </li>
@@ -301,6 +307,7 @@ function GroupManager({
   onChanged: (selectGroupId?: string) => Promise<void>
 }) {
   const { userId } = useApp()
+  const t = useT()
   const [name, setName] = useState('')
   const [code, setCode] = useState(() => localStorage.getItem(PENDING_JOIN_KEY) ?? '')
   const [error, setError] = useState<string | null>(null)
@@ -323,7 +330,7 @@ function GroupManager({
   const create = () =>
     run(async () => {
       const { data, error } = await supabase!.rpc('create_group', { p_name: name })
-      if (error) throw new Error(`グループを作れませんでした: ${error.message}`)
+      if (error) throw new Error(t('ranking.createFailed', { message: error.message }))
       return (data as Group).id
     })
 
@@ -333,8 +340,8 @@ function GroupManager({
       if (error) {
         throw new Error(
           error.message.includes('invalid invite code')
-            ? '招待コードが見つかりません。'
-            : `参加できませんでした: ${error.message}`,
+            ? t('ranking.inviteNotFound')
+            : t('ranking.joinFailed', { message: error.message }),
         )
       }
       localStorage.removeItem(PENDING_JOIN_KEY)
@@ -348,14 +355,14 @@ function GroupManager({
         .delete()
         .eq('group_id', group!.id)
         .eq('user_id', userId)
-      if (error) throw new Error(`退出できませんでした: ${error.message}`)
+      if (error) throw new Error(t('ranking.leaveFailed', { message: error.message }))
       return undefined
     })
 
   const inviteUrl = group ? `${window.location.origin}/ranking?join=${group.invite_code}` : ''
 
   const share = async () => {
-    const text = `筋トレ記録アプリ anytimer の「${group!.name}」に参加しよう`
+    const text = t('ranking.shareText', { name: group!.name })
     if (navigator.share) {
       await navigator.share({ text, url: inviteUrl }).catch(() => undefined)
     } else {
@@ -368,12 +375,14 @@ function GroupManager({
     <>
       {group && (
         <Card>
-          <h2 className="font-bold">「{group.name}」に招待する</h2>
+          <h2 className="font-bold">{t('ranking.inviteTitle', { name: group.name })}</h2>
           <p className="py-2 text-sm text-muted">
-            招待コード: <span className="tabular select-all text-text">{group.invite_code}</span>
+            {t.rich('ranking.inviteCodeIs', {
+              code: <span className="tabular select-all text-text">{group.invite_code}</span>,
+            })}
           </p>
           <Button variant="primary" className="w-full" onClick={share}>
-            {copied ? 'リンクをコピーしました' : '招待リンクを送る'}
+            {copied ? t('ranking.copied') : t('ranking.sendInvite')}
           </Button>
           <Button
             variant="danger"
@@ -381,17 +390,17 @@ function GroupManager({
             disabled={busy}
             onClick={() => (confirmLeave ? leave() : setConfirmLeave(true))}
           >
-            {confirmLeave ? 'もう一度押すと退出します' : 'このグループから退出'}
+            {confirmLeave ? t('ranking.confirmLeave') : t('ranking.leave')}
           </Button>
         </Card>
       )}
 
       <Card>
-        <h2 className="font-bold">招待コードで参加</h2>
+        <h2 className="font-bold">{t('ranking.joinTitle')}</h2>
         <div className="flex gap-2 pt-2">
           <input
-            aria-label="招待コード"
-            placeholder="招待コード"
+            aria-label={t('ranking.inviteCode')}
+            placeholder={t('ranking.inviteCode')}
             autoCapitalize="none"
             autoCorrect="off"
             className="tabular min-h-12 min-w-0 flex-1 rounded-xl bg-surface-2 px-4 outline-none"
@@ -399,24 +408,24 @@ function GroupManager({
             onChange={(e) => setCode(e.target.value)}
           />
           <Button variant="primary" disabled={busy || code.trim() === ''} onClick={join}>
-            参加
+            {t('ranking.join')}
           </Button>
         </div>
       </Card>
 
       <Card>
-        <h2 className="font-bold">新しいグループを作る</h2>
+        <h2 className="font-bold">{t('ranking.createTitle')}</h2>
         <div className="flex gap-2 pt-2">
           <input
-            aria-label="グループ名"
-            placeholder="グループ名"
+            aria-label={t('ranking.groupName')}
+            placeholder={t('ranking.groupName')}
             maxLength={40}
             className="min-h-12 min-w-0 flex-1 rounded-xl bg-surface-2 px-4 outline-none"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <Button variant="primary" disabled={busy || name.trim() === ''} onClick={create}>
-            作成
+            {t('ranking.create')}
           </Button>
         </div>
       </Card>

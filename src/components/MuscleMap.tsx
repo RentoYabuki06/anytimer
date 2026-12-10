@@ -9,9 +9,11 @@ import {
   muscleSets,
   type AnyMuscleId,
 } from '../lib/muscles'
-import { childrenOf, isCoarseId, muscleName, parentOf } from '../lib/muscleTaxonomy'
+import { childrenOf, isCoarseId, parentOf } from '../lib/muscleTaxonomy'
 import { modelCoverage } from '../lib/bodyMeshes'
 import { useManiacMode, useMuscleOverrides } from '../app/context'
+import { useT } from '../i18n'
+import { muscleName } from '../i18n/names'
 import { ExerciseMuscleManager } from './MuscleEditor'
 import { Card, Segmented } from './ui'
 
@@ -37,6 +39,7 @@ function BarRow({
   nested?: boolean
   onClick: () => void
 }) {
+  const t = useT()
   return (
     <button
       type="button"
@@ -46,7 +49,8 @@ function BarRow({
       } ${selected ? 'bg-surface-2' : ''}`}
       onClick={onClick}
     >
-      <span className={`truncate ${nested ? 'text-muted' : ''}`}>{name}</span>
+      {/* 折り返す（英語の「Triceps brachii (lateral head)」などは、切ると頭の名前が見えなくなる） */}
+      <span className={`min-w-0 leading-tight wrap-break-word ${nested ? 'text-muted' : ''}`}>{name}</span>
       <span className={`rounded-full bg-surface-2 ${nested ? 'h-1.5' : 'h-2'}`}>
         <span
           className={`block rounded-full bg-muscle ${nested ? 'h-1.5 opacity-70' : 'h-2'}`}
@@ -55,7 +59,7 @@ function BarRow({
       </span>
       <span className="tabular w-16 text-right">
         {formatSets(value)}
-        {value >= scale && <span className="pl-1 text-xs text-muted">多め</span>}
+        {value >= scale && <span className="pl-1 text-xs text-muted">{t('map.many')}</span>}
       </span>
     </button>
   )
@@ -71,6 +75,8 @@ export function MuscleMap({
   exercises: { id: string; name: string; bodyPart: string }[]
   today: Ymd
 }) {
+  const t = useT()
+  const name = (id: AnyMuscleId) => muscleName(id, t.lang)
   const [period, setPeriod] = useState<Period>('week')
   const [picked, setSelected] = useState<AnyMuscleId | null>(null)
   const [managing, setManaging] = useState(false)
@@ -116,58 +122,56 @@ export function MuscleMap({
   return (
     <Card>
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-bold">鍛えた部位</h2>
+        <h2 className="font-bold">{t('map.title')}</h2>
         <button type="button" className="min-h-8 shrink-0 text-sm text-accent" onClick={() => setManaging(true)}>
-          種目との紐付け
+          {t('map.manage')}
         </button>
       </div>
-      <p className="pb-2 text-xs text-muted">
-        {maniac
-          ? '赤が濃いほどセット数が多い。種目ごとに、いちばん多く使う筋肉を 1 セット、ほかの筋肉は使う割合ぶん数える。模型の色も筋肉ごとの数。部位の数は、種目ごとに部位の中でいちばん多く使う筋肉の値で数える（筋肉の数の合計ではない）。'
-          : '赤が濃いほどセット数が多い。種目ごとに、いちばん多く使う部位を 1 セット、ほかの部位は使う割合ぶん数える（研究の割合が無い種目は、主に使う部位 1 セット、補助 0.5 セット）。'}
-      </p>
+      <p className="pb-2 text-xs text-muted">{maniac ? t('map.noteManiac') : t('map.note')}</p>
       <Segmented
-        label="期間"
+        label={t('common.period')}
         value={period}
         onChange={setPeriod}
         options={[
-          { value: 'week', label: '今週' },
-          { value: 'month', label: '今月' },
+          { value: 'week', label: t('period.week') },
+          { value: 'month', label: t('period.month') },
         ]}
       />
 
       <div className="h-[26rem]">
-        <Suspense fallback={<div className="grid h-full place-items-center text-sm text-muted">読み込み中…</div>}>
+        <Suspense fallback={<div className="grid h-full place-items-center text-sm text-muted">{t('common.loading')}</div>}>
           <BodyModel levels={levels} selected={selected} onSelect={setSelected} />
         </Suspense>
       </div>
       <p className="tabular min-h-5 text-center text-sm" aria-live="polite">
         {selected ? (
           <>
-            <span className="font-bold">{muscleName(selected)}</span>
-            <span className="pl-2 text-muted">{formatSets(valueOf(selected))} セット</span>
-            {!isCoarseId(selected) && <span className="pl-2 text-xs text-muted">（{muscleName(parentOf(selected))}）</span>}
+            <span className="font-bold">{name(selected)}</span>
+            <span className="pl-2 text-muted">{t('map.sets', { n: formatSets(valueOf(selected)) })}</span>
+            {!isCoarseId(selected) && (
+              <span className="pl-2 text-xs text-muted">{t('map.parent', { name: name(parentOf(selected)) })}</span>
+            )}
             {modelCoverage(selected) === 'parent' && (
               <span className="block text-xs text-muted">
-                この筋肉は模型では分けていないので、{muscleName(parentOf(selected))}全体を光らせています
+                {t('map.coverageParent', { name: name(parentOf(selected)) })}
               </span>
             )}
             {modelCoverage(selected) === 'none' && (
-              <span className="block text-xs text-muted">この筋肉は、模型ではまだ色分けしていません</span>
+              <span className="block text-xs text-muted">{t('map.coverageNone')}</span>
             )}
             {selectedChildren.length > 0 && (
               <span className="block text-xs text-muted">
-                {selectedChildren.map((c) => `${c.name} ${formatSets(detailed![c.id])}`).join('、')}
+                {selectedChildren.map((c) => `${name(c.id)} ${formatSets(detailed![c.id])}`).join(t('common.listSep'))}
               </span>
             )}
           </>
         ) : (
-          <span className="text-xs text-muted">ドラッグで回転、2 本指か ＋ − で拡大、タップで名前</span>
+          <span className="text-xs text-muted">{t('map.hint')}</span>
         )}
       </p>
 
       {worked.length === 0 ? (
-        <p className="py-4 text-center text-muted">この期間の記録はまだありません。</p>
+        <p className="py-4 text-center text-muted">{t('map.empty')}</p>
       ) : (
         <ul className="pt-3">
           {worked.map((m) => {
@@ -187,15 +191,15 @@ export function MuscleMap({
                       aria-pressed={selected === m.id}
                       className={`pt-2 text-xs font-bold ${selected === m.id ? 'text-accent' : 'text-muted'}`}
                     >
-                      {m.name}
+                      {name(m.id)}
                     </button>
                   )}
-                  <ul aria-label={`${m.name}の内訳`}>
+                  <ul aria-label={t('map.breakdown', { name: name(m.id) })}>
                     {children.map((c) => (
                       <li key={c.id}>
                         <BarRow
                           nested={!only}
-                          name={c.name}
+                          name={name(c.id)}
                           value={detailed[c.id]}
                           scale={scale}
                           selected={selected === c.id}
@@ -210,7 +214,7 @@ export function MuscleMap({
             return (
               <li key={m.id}>
                 <BarRow
-                  name={m.name}
+                  name={name(m.id)}
                   value={totals[m.id]}
                   scale={scale}
                   selected={selected === m.id}
@@ -224,7 +228,7 @@ export function MuscleMap({
 
       {untouched.length > 0 && worked.length > 0 && (
         <div className="mt-2 border-t border-border pt-3">
-          <h3 className="text-xs text-muted">まだ鍛えていない部位</h3>
+          <h3 className="text-xs text-muted">{t('map.untouched')}</h3>
           <div className="flex flex-wrap gap-1.5 pt-1.5">
             {untouched.map((m) => (
               <button
@@ -236,20 +240,15 @@ export function MuscleMap({
                 }`}
                 onClick={() => toggle(m.id)}
               >
-                {m.name}
+                {name(m.id)}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      <p className="pt-3 text-xs text-muted">
-        棒は、週あたり {FULL_SETS_PER_WEEK} セットで端まで伸びる（今月は経過した週の数に合わせる）。
-      </p>
-      <p className="pt-2 text-[0.6875rem] leading-snug text-muted">
-        模型: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0
-        International（形状を簡略化し、収録のない広背筋と腹直筋は周囲の形状から補って使用）
-      </p>
+      <p className="pt-3 text-xs text-muted">{t('map.barNote', { n: FULL_SETS_PER_WEEK })}</p>
+      <p className="pt-2 text-[0.6875rem] leading-snug text-muted">{t('map.credit')}</p>
       {managing && <ExerciseMuscleManager onClose={() => setManaging(false)} />}
     </Card>
   )

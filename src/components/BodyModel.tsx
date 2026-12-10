@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { useT } from '../i18n'
 import { meshLevel, meshMuscle, meshSelected } from '../lib/bodyMeshes'
 import type { AnyMuscleId } from '../lib/muscles'
 
@@ -56,6 +57,7 @@ export default function BodyModel({
   /** タップしたメッシュの筋肉（いまの模型では細かい筋肉の id） */
   onSelect: (id: AnyMuscleId | null) => void
 }) {
+  const t = useT()
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [zoomed, setZoomed] = useState(false)
@@ -340,24 +342,24 @@ export default function BodyModel({
     <div
       ref={hostRef}
       role="img"
-      aria-label="筋肉ごとの人体模型。色が濃い筋肉ほどセット数が多い。内容は下の一覧と同じ"
+      aria-label={t('body.label')}
       className="relative h-full w-full"
     >
       {status !== 'ready' && (
         <div className="absolute inset-0 grid place-items-center text-sm text-muted">
-          {status === 'loading' ? '模型を読み込み中…' : '模型を読み込めませんでした。'}
+          {status === 'loading' ? t('body.loading') : t('body.failed')}
         </div>
       )}
       {status === 'ready' && (
         <div className="absolute bottom-2 right-0 flex flex-col items-end gap-2">
           {zoomed && (
             <button type="button" className={`${CONTROL} px-3 text-sm`} onClick={() => controlsRef.current?.reset()}>
-              全身
+              {t('body.reset')}
             </button>
           )}
           <button
             type="button"
-            aria-label="拡大"
+            aria-label={t('body.zoomIn')}
             className={`${CONTROL} w-11 text-xl`}
             onClick={() => controlsRef.current?.zoomBy(1.5)}
           >
@@ -365,7 +367,7 @@ export default function BodyModel({
           </button>
           <button
             type="button"
-            aria-label="縮小"
+            aria-label={t('body.zoomOut')}
             className={`${CONTROL} w-11 text-xl disabled:opacity-40`}
             disabled={!zoomed}
             onClick={() => controlsRef.current?.zoomBy(1 / 1.5)}

@@ -17,7 +17,7 @@ export const AppContext = createContext<AppCtx | null>(null)
 
 export function useApp(): AppCtx {
   const ctx = useContext(AppContext)
-  if (!ctx) throw new Error('AppProvider の外で useApp が呼ばれた')
+  if (!ctx) throw new Error('useApp must be used inside AppProvider')
   return ctx
 }
 

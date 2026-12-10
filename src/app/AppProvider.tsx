@@ -2,6 +2,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { liveQuery } from 'dexie'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { openDb } from '../db'
+import { useT } from '../i18n'
 import { supabase } from '../lib/supabase'
 import { LoginPage } from '../pages/LoginPage'
 import { createSyncEngine } from '../sync/sync'
@@ -61,6 +62,7 @@ function useUserId(): UserState {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const userId = useUserId()
+  const t = useT()
 
   const ctx = useMemo<AppCtx | null>(() => {
     if (!userId) return null
@@ -109,7 +111,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [ctx])
 
   if (userId === undefined) {
-    return <div className="grid h-full place-items-center text-muted">読み込み中…</div>
+    return <div className="grid h-full place-items-center text-muted">{t('common.loading')}</div>
   }
   if (!ctx) return <LoginPage />
   return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>

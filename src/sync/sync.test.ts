@@ -13,13 +13,17 @@ import {
 } from '../db'
 import { PRESET_EXERCISES } from '../db/presets'
 import type { Weights } from '../lib/muscles'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { translate } from '../i18n/translate'
 import {
+  createSyncEngine,
   decodeWeights,
   DETAIL_KEY,
   encodeWeights,
   markPushed,
   mergeRemote,
   muscleOverrideFromRemote,
+  SyncError,
   type RemoteWeights,
 } from './sync'
 
@@ -210,5 +214,30 @@ describe('markPushed', () => {
     await updateSet(db, id, { weightKg: 82.5, reps: 5 }) // 送信中の書き換え
     await markPushed(db.sets, pushed)
     expect(await db.sets.get(id)).toMatchObject({ weightKg: 82.5, dirty: 1 })
+  })
+})
+
+describe('同期の失敗の知らせ方', () => {
+  it('どこで失敗したかを鍵で持ち、日本語の文はいままでと同じ', () => {
+    const e = new SyncError('sync.pushSets', 'timeout')
+    expect(e.message).toBe('記録の送信に失敗: timeout')
+    expect(e.key).toBe('sync.pushSets')
+    expect(translate('en', e.key, { message: e.detail })).toBe('Couldn’t upload records: timeout')
+    expect(translate('zh', e.key, { message: e.detail })).toBe('上传记录失败：timeout')
+  })
+
+  it('同期の状態には、訳すための鍵とサーバーのエラー文が入る', async () => {
+    // どのメソッドを呼んでも自分を返し、range（取得の最後）でエラーを返す、最小限のクライアント
+    const query: Record<string, unknown> = new Proxy(
+      {},
+      { get: (_, prop) => (prop === 'range' ? async () => ({ data: null, error: { message: 'boom' } }) : () => query) },
+    )
+    const sb = {
+      auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
+      from: () => query,
+    } as unknown as SupabaseClient
+    const engine = createSyncEngine(db, sb, 'u1')
+    await engine.request()
+    expect(engine.getState()).toMatchObject({ status: 'error', error: { key: 'sync.pullExercises', message: 'boom' } })
   })
 })

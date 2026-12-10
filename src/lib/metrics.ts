@@ -1,3 +1,4 @@
+import type { MessageKey } from '../i18n/translate'
 import { addDays, diffDays, weekStart, type Ymd } from './date'
 
 /** 推定 1RM の計算に使う回数の上限。これより多い回数は誤差が大きいので対象外にする */
@@ -118,7 +119,7 @@ export function formatGrowth(rate: number | null): string {
   return `${sign}${Math.abs(pct).toFixed(1)}%`
 }
 
-/** 例: 12345.6 → "12,346" */
+/** 例: 12345.6 → "12,346"。日本語・英語・簡体字中国語は桁区切りも小数点も同じなので、言語によらず同じ書式にする */
 export function formatKg(value: number, digits = 0): string {
   return value.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
 }
@@ -129,12 +130,13 @@ export function formatKg(value: number, digits = 0): string {
 
 export type ExerciseMetric = 'maxWeight' | 'e1rm' | 'bestSetVolume' | 'volume' | 'maxReps'
 
-export const EXERCISE_METRICS: { id: ExerciseMetric; label: string; unit: string; digits: number }[] = [
-  { id: 'maxWeight', label: '最重量', unit: 'kg', digits: 2 },
-  { id: 'e1rm', label: '推定 1RM', unit: 'kg', digits: 1 },
-  { id: 'bestSetVolume', label: 'ベストセット', unit: 'kg', digits: 0 },
-  { id: 'volume', label: '総ボリューム', unit: 'kg', digits: 0 },
-  { id: 'maxReps', label: '最高回数', unit: '回', digits: 0 },
+/** label は画面の文言の鍵。unit が reps の指標は回数として出す */
+export const EXERCISE_METRICS: { id: ExerciseMetric; label: MessageKey; unit: 'kg' | 'reps'; digits: number }[] = [
+  { id: 'maxWeight', label: 'metric.maxWeight', unit: 'kg', digits: 2 },
+  { id: 'e1rm', label: 'metric.e1rm', unit: 'kg', digits: 1 },
+  { id: 'bestSetVolume', label: 'metric.bestSetVolume', unit: 'kg', digits: 0 },
+  { id: 'volume', label: 'metric.volume', unit: 'kg', digits: 0 },
+  { id: 'maxReps', label: 'metric.maxReps', unit: 'reps', digits: 0 },
 ]
 
 /**
