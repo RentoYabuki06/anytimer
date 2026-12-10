@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { useAllSets, useExercises, useMuscleOverrides, useToday } from '../app/context'
+import { useAllSets, useExercises, useManiacMode, useMuscleOverrides, useToday } from '../app/context'
 import { ExerciseMotion } from '../components/ExercisePhoto'
 import { MuscleEditor } from '../components/MuscleEditor'
 import { Button, Card, Segmented } from '../components/ui'
@@ -23,7 +23,8 @@ import {
   TREND_WINDOW_DAYS,
   type ExerciseMetric,
 } from '../lib/metrics'
-import { MUSCLES, musclesOf, type Weights } from '../lib/muscles'
+import { mainAndSub, musclesOf, toDetailed, type Weights } from '../lib/muscles'
+import { isDetailedId, muscleName, parentOf, shares } from '../lib/muscleTaxonomy'
 
 type Tab = 'overview' | 'history' | 'guide'
 type Range = '3m' | '1y' | 'all'
@@ -38,10 +39,41 @@ const formatFull = (ymd: Ymd) => ymd.replaceAll('-', '/')
 const setLabel = (s: Pick<SetRow, 'weightKg' | 'reps'>) =>
   s.weightKg > 0 ? `${s.weightKg} kg × ${s.reps}` : `自重 × ${s.reps}`
 
+/** マニアモード: 細かい筋肉ごとの割合（値 ÷ 値の合計） */
+function MuscleShares({ weights }: { weights: Weights }) {
+  const list = shares(toDetailed(weights))
+  if (list.length === 0) return <p className="text-sm text-muted">使う筋肉: 紐付けなし</p>
+  const top = list[0].share
+  const spread = !Object.keys(weights).some(isDetailedId)
+  return (
+    <div>
+      <ul aria-label="使う筋肉の割合" className="flex flex-col gap-1">
+        {list.map((s) => (
+          <li key={s.id} className="grid grid-cols-[9rem_1fr_auto] items-center gap-2 text-sm">
+            <span className="truncate">
+              {muscleName(s.id)}
+              <span className="pl-1 text-[0.6875rem] text-muted">{muscleName(parentOf(s.id))}</span>
+            </span>
+            <span className="h-1.5 rounded-full bg-surface-2">
+              <span className="block h-1.5 rounded-full bg-muscle" style={{ width: `${(s.share / top) * 100}%` }} />
+            </span>
+            <span className="tabular w-10 text-right">{Math.round(s.share * 100)}%</span>
+          </li>
+        ))}
+      </ul>
+      {spread && (
+        <p className="pt-1 text-xs text-muted">部位ごとの紐付けを、決まった割合で細かい筋肉に分けて出しています。</p>
+      )}
+    </div>
+  )
+}
+
 function MuscleLines({ weights }: { weights: Weights }) {
-  const names = (value: number) => MUSCLES.filter((m) => weights[m.id] === value).map((m) => m.name)
-  const main = names(1)
-  const sub = names(0.5)
+  const maniac = useManiacMode()
+  if (maniac) return <MuscleShares weights={weights} />
+  const { main: mainIds, sub: subIds } = mainAndSub(weights)
+  const main = mainIds.map(muscleName)
+  const sub = subIds.map(muscleName)
   if (main.length + sub.length === 0) return <p className="text-sm text-muted">使う筋肉: 紐付けなし</p>
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm">

@@ -2,10 +2,12 @@
 // 形状は BodyParts3D（© ライフサイエンス統合データベースセンター、CC BY 4.0）を軽くしたもので、
 // scripts/build-body-model.mjs が public/model/ に書き出す。
 // three.js と模型のデータが大きいので、このファイルは遅延読み込みする。
+// メッシュと筋肉の対応（色の濃さ、選んだときに光らせるメッシュ）は src/lib/bodyMeshes.ts で決める。
 
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { MUSCLES, type MuscleId } from '../lib/muscles'
+import { meshLevel, meshMuscle, meshSelected } from '../lib/bodyMeshes'
+import type { AnyMuscleId } from '../lib/muscles'
 
 interface Manifest {
   min: [number, number, number]
@@ -18,7 +20,7 @@ const PALETTE = {
   dark: { idle: '#6f5a56', other: '#514a48', hot: '#ff4a2e', skin: '#b4c0cc', skinOpacity: 0.1, glow: 0.5 },
 }
 
-const MUSCLE_IDS = new Set<string>(MUSCLES.map((m) => m.id))
+type Levels = Partial<Record<AnyMuscleId, number>>
 
 const DISTANCE = 3.75
 const CENTER_Y = 0.87
@@ -48,10 +50,11 @@ export default function BodyModel({
   selected,
   onSelect,
 }: {
-  /** 筋肉ごとの濃さ（0〜1） */
-  levels: Record<MuscleId, number>
-  selected: MuscleId | null
-  onSelect: (id: MuscleId | null) => void
+  /** 筋肉ごとの濃さ（0〜1）。部位の id でも細かい筋肉の id でもよい */
+  levels: Levels
+  selected: AnyMuscleId | null
+  /** タップしたメッシュの筋肉（いまの模型では部位の id） */
+  onSelect: (id: AnyMuscleId | null) => void
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -59,7 +62,7 @@ export default function BodyModel({
   /** 拡大・縮小のボタンから three.js 側を動かす関数 */
   const controlsRef = useRef<{ zoomBy: (factor: number) => void; reset: () => void } | null>(null)
   /** 見た目を塗り直す関数。模型の用意ができたら入る */
-  const paintRef = useRef<((levels: Record<MuscleId, number>, selected: MuscleId | null) => void) | null>(null)
+  const paintRef = useRef<((levels: Levels, selected: AnyMuscleId | null) => void) | null>(null)
   const latest = useRef({ levels, selected, onSelect })
   useEffect(() => {
     latest.current = { levels, selected, onSelect }
@@ -90,7 +93,8 @@ export default function BodyModel({
     scene.add(figure)
 
     const disposables: { dispose: () => void }[] = [renderer]
-    const muscleMaterials = new Map<MuscleId, THREE.MeshStandardMaterial>()
+    /** 筋肉のメッシュごとの材質（メッシュの筋肉 → 材質） */
+    const muscleMaterials = new Map<AnyMuscleId, THREE.MeshStandardMaterial>()
     const otherMaterial = new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide })
     const skinMaterial = new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, depthWrite: false })
     disposables.push(otherMaterial, skinMaterial)
@@ -100,17 +104,19 @@ export default function BodyModel({
     let disposed = false
     const dark = window.matchMedia('(prefers-color-scheme: dark)')
 
-    const paint = (levels: Record<MuscleId, number>, selected: MuscleId | null) => {
+    const paint = (levels: Levels, selected: AnyMuscleId | null) => {
       const palette = dark.matches ? PALETTE.dark : PALETTE.light
       const hot = new THREE.Color(palette.hot)
       otherMaterial.color.set(palette.other)
       skinMaterial.color.set(palette.skin)
       skinMaterial.opacity = palette.skinOpacity
+      const meshes = new Set(muscleMaterials.keys())
       for (const [id, material] of muscleMaterials) {
-        const level = Math.min(1, Math.max(0, levels[id] ?? 0))
+        const level = meshLevel(id, levels)
+        const lit = meshSelected(id, selected, meshes)
         material.color.set(palette.idle)
         if (level > 0) material.color.lerp(hot, 0.3 + 0.7 * level)
-        material.emissive.copy(hot).multiplyScalar(level * palette.glow + (id === selected ? 0.45 : 0))
+        material.emissive.copy(hot).multiplyScalar(level * palette.glow + (lit ? 0.45 : 0))
       }
       dirty = true
     }
@@ -132,18 +138,19 @@ export default function BodyModel({
           geometry.computeVertexNormals()
           disposables.push(geometry)
 
+          const muscle = meshMuscle(group.id)
           let material: THREE.Material = otherMaterial
           if (group.id === 'skin') material = skinMaterial
-          else if (MUSCLE_IDS.has(group.id)) {
+          else if (muscle) {
             const own = new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide })
-            muscleMaterials.set(group.id as MuscleId, own)
+            muscleMaterials.set(muscle, own)
             disposables.push(own)
             material = own
           }
           const mesh = new THREE.Mesh(geometry, material)
           if (group.id === 'skin') mesh.renderOrder = 1
           else {
-            mesh.userData.muscle = MUSCLE_IDS.has(group.id) ? group.id : null
+            mesh.userData.muscle = muscle
             solid.push(mesh)
           }
           figure.add(mesh)
@@ -272,7 +279,7 @@ export default function BodyModel({
       )
       raycaster.setFromCamera(point, camera)
       const hit = raycaster.intersectObjects(solid)[0]
-      latest.current.onSelect((hit?.object.userData.muscle as MuscleId | null | undefined) ?? null)
+      latest.current.onSelect((hit?.object.userData.muscle as AnyMuscleId | null | undefined) ?? null)
     }
     const onCancel = (e: PointerEvent) => {
       pointers.delete(e.pointerId)

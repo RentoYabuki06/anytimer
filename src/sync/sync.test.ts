@@ -12,7 +12,16 @@ import {
   type SetRow,
 } from '../db'
 import { PRESET_EXERCISES } from '../db/presets'
-import { markPushed, mergeRemote } from './sync'
+import type { Weights } from '../lib/muscles'
+import {
+  decodeWeights,
+  DETAIL_KEY,
+  encodeWeights,
+  markPushed,
+  mergeRemote,
+  muscleOverrideFromRemote,
+  type RemoteWeights,
+} from './sync'
 
 const BENCH = PRESET_EXERCISES[0].id
 
@@ -100,6 +109,69 @@ describe('種目と筋肉の紐付け', () => {
     await saveMuscleOverride(db, BENCH, { abs: 1 })
     await mergeRemote(db.muscleOverrides, [remote])
     expect((await db.muscleOverrides.get(BENCH))?.weights).toEqual({ abs: 1 })
+  })
+})
+
+describe('細かい筋肉の紐付けの同期', () => {
+  const hammer: Weights = { brachialis: 1, brachioradialis: 0.93, bicepsLong: 0.74, bicepsShort: 0.67 }
+
+  /** 古い版（部位だけを知っている）の数え方: 知らない鍵は数えない */
+  const LEGACY = ['chestUpper', 'chestLower', 'biceps', 'triceps', 'forearms', 'lats']
+  const legacyCount = (w: RemoteWeights) => {
+    const totals: Record<string, number> = Object.fromEntries(LEGACY.map((k) => [k, 0]))
+    for (const [k, v] of Object.entries(w)) if (k in totals) totals[k] += v as number
+    return totals
+  }
+
+  it('部位だけの紐付けは、従来と同じ形で送る', () => {
+    expect(encodeWeights({ lats: 1, biceps: 0.5 })).toEqual({ lats: 1, biceps: 0.5 })
+    expect(decodeWeights({ lats: 1, biceps: 0.5 })).toEqual({ lats: 1, biceps: 0.5 })
+  })
+
+  it('細かい紐付けは、部位にまとめた値を表に、元の内容を _detail に入れて送り、受け取ると元に戻る', () => {
+    const remote = encodeWeights(hammer)
+    expect(remote.biceps).toBe(1)
+    expect(remote.forearms).toBe(0.39)
+    expect(remote[DETAIL_KEY]).toEqual(hammer)
+    expect(decodeWeights(JSON.parse(JSON.stringify(remote)))).toEqual(hammer)
+  })
+
+  it('古い版は、表の部位の値で数えられる', () => {
+    const counted = legacyCount(encodeWeights(hammer))
+    expect(counted.biceps).toBe(1)
+    expect(counted.forearms).toBe(0.39)
+    expect(Object.values(counted).every(Number.isFinite)).toBe(true)
+  })
+
+  it('古い版が部位の値を書き換えたら、表の値を正とする（_detail は古いので捨てる）', () => {
+    // 古い版のチップは { ...weights } を書き換えるので、_detail は残ったまま届く
+    const edited = { ...encodeWeights(hammer), triceps: 1 }
+    expect(decodeWeights(edited)).toEqual({ biceps: 1, forearms: 0.39, triceps: 1 })
+    const removed = { ...encodeWeights(hammer) }
+    delete removed.forearms
+    expect(decodeWeights(removed)).toEqual({ biceps: 1 })
+  })
+
+  it('壊れた値や知らない形は数値だけ拾う', () => {
+    expect(decodeWeights(null)).toEqual({})
+    expect(decodeWeights({ biceps: 1, [DETAIL_KEY]: 'x' } as unknown as RemoteWeights)).toEqual({ biceps: 1 })
+  })
+
+  it('サーバーの行から端末の行にするときに、細かい紐付けへ戻し、端末内 DB にもそのまま残る', async () => {
+    const row = muscleOverrideFromRemote({
+      exercise_id: BENCH,
+      weights: encodeWeights({ pecSternal: 1, pecClavicular: 0.4, tricepsLateral: 0.33 }),
+      updated_at: '2026-12-01T10:00:05.000Z',
+      deleted_at: null,
+    })
+    await mergeRemote(db.muscleOverrides, [row])
+    expect((await db.muscleOverrides.get(BENCH))?.weights).toEqual({
+      pecSternal: 1,
+      pecClavicular: 0.4,
+      tricepsLateral: 0.33,
+    })
+    await saveMuscleOverride(db, BENCH, hammer)
+    expect((await db.muscleOverrides.get(BENCH))?.weights).toEqual(hammer)
   })
 })
 

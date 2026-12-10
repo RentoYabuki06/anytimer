@@ -214,3 +214,15 @@ export async function getProfile(db: AppDb): Promise<Profile> {
 export async function saveProfile(db: AppDb, profile: Profile) {
   await db.meta.put({ key: 'profile', value: profile })
 }
+
+/**
+ * マニアモード（細かい筋肉ごとに見る・紐付ける）。端末内 DB の meta にだけ置き、サーバーには送らない
+ * （表示の好みなので、端末ごとに決められればよい。DB は利用者ごとに分かれているので、利用者ごとの設定になる）。
+ */
+export async function getManiacMode(db: AppDb): Promise<boolean> {
+  return (await db.meta.get('maniacMode'))?.value === true
+}
+
+export async function saveManiacMode(db: AppDb, on: boolean) {
+  await db.meta.put({ key: 'maniacMode', value: on })
+}
