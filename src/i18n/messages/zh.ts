@@ -89,6 +89,14 @@ export const zh: Catalog = {
   'log.record': '记录',
   'log.deleteSet': '删除这一组',
 
+  // --- タイマー ---
+  'timer.start': '开始计时（{time}）',
+  'timer.startFor': '开始{name}的计时（{time}）',
+  'timer.decrease': '减少 {n} 秒',
+  'timer.increase': '增加 {n} 秒',
+  'timer.stop': '停止',
+  'timer.done': '时间到',
+
   // --- 成長 ---
   'growth.streak': '连续',
   'growth.weeksUnit': '周',

@@ -95,6 +95,14 @@ export const ja = {
   'log.record': '記録する',
   'log.deleteSet': 'このセットを削除',
 
+  // --- タイマー ---
+  'timer.start': 'タイマーを始める（{time}）',
+  'timer.startFor': '{name}のタイマーを始める（{time}）',
+  'timer.decrease': '残り時間を{n}秒減らす',
+  'timer.increase': '残り時間を{n}秒増やす',
+  'timer.stop': '停止',
+  'timer.done': '時間です',
+
   // --- 成長 ---
   'growth.streak': '継続',
   'growth.weeksUnit': '週',

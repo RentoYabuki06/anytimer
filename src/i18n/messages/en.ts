@@ -89,6 +89,14 @@ export const en: Catalog = {
   'log.record': 'Log set',
   'log.deleteSet': 'Delete this set',
 
+  // --- タイマー ---
+  'timer.start': 'Start timer ({time})',
+  'timer.startFor': 'Start timer for {name} ({time})',
+  'timer.decrease': 'Subtract {n} seconds',
+  'timer.increase': 'Add {n} seconds',
+  'timer.stop': 'Stop',
+  'timer.done': 'Time’s up',
+
   // --- 成長 ---
   'growth.streak': 'Streak',
   'growth.weeksUnit': { one: 'week', other: 'weeks' },

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAllSets, useApp, useExercises, useToday } from '../app/context'
 import { ExerciseIcon } from '../components/ExercisePhoto'
 import { ExercisePicker } from '../components/ExercisePicker'
+import { SheetTimer, TimerButton } from '../components/ExerciseTimer'
 import { Button, Card, Sheet, Stepper } from '../components/ui'
 import { addSet, copyDay, deleteSet, updateSet, type SetRow } from '../db'
 import { useT } from '../i18n'
@@ -184,7 +185,7 @@ export function LogPage() {
                   ›
                 </span>
               </Link>
-              <div className="flex flex-wrap gap-2 py-3">
+              <div className="flex flex-wrap items-center gap-2 py-3">
                 {sets.map((s, i) => (
                   <button
                     key={s.id}
@@ -197,6 +198,7 @@ export function LogPage() {
                     {label(s)}
                   </button>
                 ))}
+                {isToday && <TimerButton exerciseId={exerciseId} name={nameOf(exerciseId, t('common.exercise'))} />}
               </div>
               <div className="flex gap-2">
                 <Button
@@ -260,6 +262,7 @@ export function LogPage() {
           onClose={() => setEditor(null)}
         >
           <div className="flex flex-col gap-5 pb-2 pt-2">
+            {editor.kind === 'add' && isToday && <SheetTimer exerciseId={editor.exerciseId} />}
             <Stepper
               label={t('log.weight')}
               unit="kg"
