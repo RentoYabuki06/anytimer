@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAllSets, useApp, useExercises, useToday } from '../app/context'
+import { startTimer } from '../app/timer'
 import { ExerciseIcon } from '../components/ExercisePhoto'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { SheetTimer, TimerButton } from '../components/ExerciseTimer'
@@ -35,6 +36,7 @@ export function LogPage() {
   const date: Ymd =
     requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayYmd ? requested : todayYmd
   const setDate = (next: Ymd) => setParams(next === todayYmd ? {} : { date: next }, { replace: true })
+  const isToday = date === todayYmd
   const allSets = useAllSets()
   const exercises = useExercises()
   const [picking, setPicking] = useState(false)
@@ -100,22 +102,22 @@ export function LogPage() {
     return [...new Set([sameWeekday, latest])].filter((d): d is Ymd => d !== undefined)
   }, [allSets, date])
 
+  /** セットを記録する。今日の記録なら、次のセットまでのタイマーも始める */
+  const record = async (exerciseId: string, weightKg: number, reps: number) => {
+    // 音の準備はタップの処理の中でしかできないので、保存を待たずに始める
+    if (isToday) startTimer(exerciseId)
+    await addSet(db, { exerciseId, performedOn: date, weightKg, reps })
+  }
+
   const save = async () => {
     if (!editor) return
     if (editor.kind === 'add') {
-      await addSet(db, {
-        exerciseId: editor.exerciseId,
-        performedOn: date,
-        weightKg: editor.weightKg,
-        reps: editor.reps,
-      })
+      await record(editor.exerciseId, editor.weightKg, editor.reps)
     } else {
       await updateSet(db, editor.set.id, { weightKg: editor.weightKg, reps: editor.reps })
     }
     setEditor(null)
   }
-
-  const isToday = date === todayYmd
 
   return (
     <div>
@@ -204,9 +206,7 @@ export function LogPage() {
                 <Button
                   variant="primary"
                   className="tabular flex-1"
-                  onClick={() =>
-                    addSet(db, { exerciseId, performedOn: date, weightKg: last.weightKg, reps: last.reps })
-                  }
+                  onClick={() => record(exerciseId, last.weightKg, last.reps)}
                 >
                   ＋ {label(last)}
                 </Button>
