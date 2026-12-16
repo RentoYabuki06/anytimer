@@ -94,6 +94,7 @@ export const ja = {
   'log.reps': '回数',
   'log.record': '記録する',
   'log.deleteSet': 'このセットを削除',
+  'log.bestValue': '最高 {value} kg',
 
   // --- タイマー ---
   'timer.start': 'タイマーを始める（{time}）',
@@ -233,6 +234,10 @@ export const ja = {
   'metric.bestSetVolume': 'ベストセット',
   'metric.volume': '総ボリューム',
   'metric.maxReps': '最高回数',
+  'rm.title': 'RM の目安',
+  'rm.note':
+    '{date} の {set} から計算した推定値です（直近 {days} 日でいちばん高い記録。なければ全期間から）。5RM は、5 回をぎりぎり挙げられる重量です。',
+  'rm.empty': '重量を付けて 12 回以下のセットを記録すると、RM を計算して表示します。',
   'trend.title': '記録の推移',
   'trend.oneDay': 'まだ 1 日ぶんの記録です。続けて記録すると、伸びの傾向が出ます。',
   'trend.prLatest': '直近のトレーニング（{date}）で自己ベストを出しています。',

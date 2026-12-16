@@ -29,6 +29,34 @@ export function e1rm(weightKg: number, reps: number): number | null {
   return weightKg * (1 + reps / 30)
 }
 
+/** RM 表に出す回数 */
+export const RM_TABLE_REPS = [1, 2, 3, 4, 5, 6, 8, 10, 12]
+/** RM 表のもとにする記録の期間（日）。古い自己ベストから、いまは挙がらない重量を出さないため */
+export const RM_WINDOW_DAYS = 90
+
+/** 推定 1RM から、その回数をぎりぎり挙げられる重量（reps RM）を出す。e1rm の逆算 */
+export function weightForReps(oneRm: number, reps: number): number {
+  return reps === 1 ? oneRm : oneRm / (1 + reps / 30)
+}
+
+/**
+ * RM 表のもとにするセット: 直近 90 日で推定 1RM がいちばん高いもの。
+ * その期間になければ全期間から選ぶ。推定できるセットがなければ null。
+ */
+export function rmBasis<S extends SetLike>(sets: Iterable<S>, exerciseId: string, todayYmd: Ymd): { set: S; oneRm: number } | null {
+  const from = addDays(todayYmd, -(RM_WINDOW_DAYS - 1))
+  let recent: { set: S; oneRm: number } | null = null
+  let ever: { set: S; oneRm: number } | null = null
+  for (const set of sets) {
+    if (set.exerciseId !== exerciseId) continue
+    const oneRm = e1rm(set.weightKg, set.reps)
+    if (oneRm === null) continue
+    if (!ever || oneRm > ever.oneRm) ever = { set, oneRm }
+    if (set.performedOn >= from && (!recent || oneRm > recent.oneRm)) recent = { set, oneRm }
+  }
+  return recent ?? ever
+}
+
 export function volumeOf(sets: Iterable<Pick<SetLike, 'weightKg' | 'reps'>>): number {
   let total = 0
   for (const s of sets) total += s.weightKg * s.reps

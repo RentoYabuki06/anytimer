@@ -10,7 +10,7 @@ import { addSet, copyDay, deleteSet, updateSet, type SetRow } from '../db'
 import { useT } from '../i18n'
 import { exerciseName } from '../i18n/names'
 import { addDays, formatDay, formatShort, weekday, type Ymd } from '../lib/date'
-import { e1rm } from '../lib/metrics'
+import { e1rm, formatKg } from '../lib/metrics'
 
 type Editor =
   | { kind: 'add'; exerciseId: string; weightKg: number; reps: number }
@@ -156,7 +156,8 @@ export function LogPage() {
           const last = sets[sets.length - 1]
           const prev = previousSession(exerciseId)
           const priorBest = bestE1rm((history.get(exerciseId) ?? []).filter((s) => s.performedOn < date))
-          const isRecord = priorBest > 0 && bestE1rm(sets) > priorBest
+          const dayBest = bestE1rm(sets)
+          const isRecord = priorBest > 0 && dayBest > priorBest
           return (
             <Card key={exerciseId}>
               <Link
@@ -180,6 +181,17 @@ export function LogPage() {
                         date: formatShort(prev[0].performedOn, lang),
                         sets: prev.map((s) => `${s.weightKg}×${s.reps}`).join(' · '),
                       })}
+                    </p>
+                  )}
+                  {dayBest > 0 && (
+                    <p className="tabular pt-0.5 text-xs">
+                      <span className="font-bold">{t('common.e1rmValue', { value: formatKg(dayBest, 1) })}</span>
+                      {priorBest > 0 && (
+                        <span className="text-muted">
+                          {t('common.infoSep')}
+                          {t('log.bestValue', { value: formatKg(Math.max(priorBest, dayBest), 1) })}
+                        </span>
+                      )}
                     </p>
                   )}
                 </div>

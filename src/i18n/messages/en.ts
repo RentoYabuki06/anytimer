@@ -88,6 +88,7 @@ export const en: Catalog = {
   'log.reps': 'Reps',
   'log.record': 'Log set',
   'log.deleteSet': 'Delete this set',
+  'log.bestValue': 'Best {value} kg',
 
   // --- タイマー ---
   'timer.start': 'Start timer ({time})',
@@ -227,6 +228,10 @@ export const en: Catalog = {
   'metric.bestSetVolume': 'Best set',
   'metric.volume': 'Volume',
   'metric.maxReps': 'Most reps',
+  'rm.title': 'Estimated rep maxes',
+  'rm.note':
+    'Estimated from {set} on {date} (your best in the last {days} days, or of all time if there is none). 5RM is the most you can lift for 5 reps.',
+  'rm.empty': 'Log a weighted set of 12 reps or fewer to see your estimated rep maxes.',
   'trend.title': 'Progress',
   'trend.oneDay': 'Only one day logged so far. Keep logging to see your trend.',
   'trend.prLatest': 'You hit a personal best in your latest session ({date}).',

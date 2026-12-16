@@ -88,6 +88,7 @@ export const zh: Catalog = {
   'log.reps': '次数',
   'log.record': '记录',
   'log.deleteSet': '删除这一组',
+  'log.bestValue': '最佳 {value} kg',
 
   // --- タイマー ---
   'timer.start': '开始计时（{time}）',
@@ -225,6 +226,10 @@ export const zh: Catalog = {
   'metric.bestSetVolume': '最佳组',
   'metric.volume': '总训练量',
   'metric.maxReps': '最多次数',
+  'rm.title': 'RM 参考值',
+  'rm.note':
+    '根据 {date} 的 {set} 估算（取近 {days} 天的最高记录，没有则取全部期间）。5RM 是最多能举 5 次的重量。',
+  'rm.empty': '记录 12 次以内的负重组后，就会计算并显示 RM。',
   'trend.title': '记录趋势',
   'trend.oneDay': '目前只有 1 天的记录。继续记录就能看到进步趋势。',
   'trend.prLatest': '你在最近一次训练（{date}）中创造了个人最佳。',

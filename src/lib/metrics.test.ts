@@ -10,10 +10,12 @@ import {
   formatGrowth,
   growthRate,
   recordDates,
+  rmBasis,
   sumInRange,
   summarizeTrend,
   volumeByDay,
   weeklyStreak,
+  weightForReps,
 } from './metrics'
 
 describe('date', () => {
@@ -45,6 +47,34 @@ const set = (exerciseId: string, performedOn: string, weightKg: number, reps: nu
   performedOn,
   weightKg,
   reps,
+})
+
+describe('RM 表', () => {
+  it('e1rm の逆算になる', () => {
+    expect(weightForReps(100, 1)).toBe(100)
+    for (const reps of [1, 2, 5, 12]) expect(e1rm(weightForReps(100, reps), reps)).toBeCloseTo(100, 6)
+  })
+
+  it('直近 90 日でいちばん高い推定 1RM のセットをもとにする', () => {
+    const sets = [
+      set('a', '2026-01-10', 120, 5),
+      set('a', '2026-12-01', 80, 10),
+      set('a', '2026-12-10', 90, 5),
+      set('b', '2026-12-10', 200, 5),
+    ]
+    expect(rmBasis(sets, 'a', '2026-12-17')?.set).toBe(sets[1])
+    expect(rmBasis(sets, 'a', '2026-12-17')?.oneRm).toBeCloseTo(106.67, 2)
+  })
+
+  it('直近 90 日は今日を含めて数え、なければ全期間から選ぶ', () => {
+    const sets = [set('a', '2026-09-18', 100, 5), set('a', '2026-09-19', 60, 5)]
+    expect(rmBasis(sets, 'a', '2026-12-17')?.set).toBe(sets[1])
+    expect(rmBasis(sets, 'a', '2026-12-18')?.set).toBe(sets[0])
+  })
+
+  it('自重か 13 回以上のセットだけなら出さない', () => {
+    expect(rmBasis([set('a', '2026-12-10', 0, 10), set('a', '2026-12-10', 40, 15)], 'a', '2026-12-17')).toBeNull()
+  })
 })
 
 describe('日別集計', () => {
