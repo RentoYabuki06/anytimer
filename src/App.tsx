@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppProvider } from './app/AppProvider'
 import { useApp, usePendingCount } from './app/context'
+import { TimerBar } from './components/ExerciseTimer'
 import { LanguageProvider, useT, type MessageKey } from './i18n'
 import { ExercisePage } from './pages/ExercisePage'
 import { GrowthPage } from './pages/GrowthPage'
@@ -89,6 +90,7 @@ function Shell() {
           </Routes>
         </div>
       </main>
+      <TimerBar />
       <TabBar />
     </div>
   )

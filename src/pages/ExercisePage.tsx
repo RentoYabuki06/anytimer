@@ -21,8 +21,12 @@ import {
   formatGrowth,
   formatKg,
   recordDates,
+  RM_TABLE_REPS,
+  RM_WINDOW_DAYS,
+  rmBasis,
   summarizeTrend,
   TREND_WINDOW_DAYS,
+  weightForReps,
   type ExerciseMetric,
 } from '../lib/metrics'
 import { suggestMuscles } from '../lib/muscleDictionary'
@@ -254,6 +258,40 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
 // ---------------------------------------------------------------------------
 // 概要
 // ---------------------------------------------------------------------------
+
+/** 記録から計算した、回数ごとの RM（その回数をぎりぎり挙げられる重量）の表 */
+function RmTable({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string; today: Ymd }) {
+  const t = useT()
+  const basis = useMemo(() => rmBasis(sets, exerciseId, today), [sets, exerciseId, today])
+  return (
+    <Card>
+      <h2 className="font-bold">{t('rm.title')}</h2>
+      {basis ? (
+        <>
+          <dl className="grid grid-cols-3 gap-2 pt-3">
+            {RM_TABLE_REPS.map((reps) => (
+              <div key={reps} className="rounded-xl bg-surface-2 px-3 py-2">
+                <dt className="text-xs text-muted">{reps}RM</dt>
+                <dd className={`tabular font-bold ${reps === 1 ? 'text-accent' : ''}`}>
+                  {formatKg(weightForReps(basis.oneRm, reps), 1)} kg
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="pt-2 text-xs text-muted">
+            {t('rm.note', {
+              date: formatFull(basis.set.performedOn, t.lang),
+              set: setLabel(basis.set, t),
+              days: RM_WINDOW_DAYS,
+            })}
+          </p>
+        </>
+      ) : (
+        <p className="pt-2 text-sm text-muted">{t('rm.empty')}</p>
+      )}
+    </Card>
+  )
+}
 
 function Trend({ sets, exerciseId, today }: { sets: SetRow[]; exerciseId: string; today: Ymd }) {
   const t = useT()
@@ -518,6 +556,7 @@ function Overview({
               </div>
             </Card>
           </div>
+          <RmTable sets={sets} exerciseId={exercise.id} today={today} />
           <Trend sets={sets} exerciseId={exercise.id} today={today} />
         </>
       )}

@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAllSets, useApp, useExercises, useToday } from '../app/context'
+import { startTimer } from '../app/timer'
 import { ExerciseIcon } from '../components/ExercisePhoto'
 import { ExercisePicker } from '../components/ExercisePicker'
+import { SheetTimer, TimerButton } from '../components/ExerciseTimer'
 import { Button, Card, Sheet, Stepper } from '../components/ui'
 import { addSet, copyDay, deleteSet, updateSet, type SetRow } from '../db'
 import { useT } from '../i18n'
 import { exerciseName } from '../i18n/names'
 import { addDays, formatDay, formatShort, weekday, type Ymd } from '../lib/date'
-import { e1rm } from '../lib/metrics'
+import { e1rm, formatKg } from '../lib/metrics'
 
 type Editor =
   | { kind: 'add'; exerciseId: string; weightKg: number; reps: number }
@@ -34,6 +36,7 @@ export function LogPage() {
   const date: Ymd =
     requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested <= todayYmd ? requested : todayYmd
   const setDate = (next: Ymd) => setParams(next === todayYmd ? {} : { date: next }, { replace: true })
+  const isToday = date === todayYmd
   const allSets = useAllSets()
   const exercises = useExercises()
   const [picking, setPicking] = useState(false)
@@ -99,22 +102,22 @@ export function LogPage() {
     return [...new Set([sameWeekday, latest])].filter((d): d is Ymd => d !== undefined)
   }, [allSets, date])
 
+  /** セットを記録する。今日の記録なら、次のセットまでのタイマーも始める */
+  const record = async (exerciseId: string, weightKg: number, reps: number) => {
+    // 音の準備はタップの処理の中でしかできないので、保存を待たずに始める
+    if (isToday) startTimer(exerciseId)
+    await addSet(db, { exerciseId, performedOn: date, weightKg, reps })
+  }
+
   const save = async () => {
     if (!editor) return
     if (editor.kind === 'add') {
-      await addSet(db, {
-        exerciseId: editor.exerciseId,
-        performedOn: date,
-        weightKg: editor.weightKg,
-        reps: editor.reps,
-      })
+      await record(editor.exerciseId, editor.weightKg, editor.reps)
     } else {
       await updateSet(db, editor.set.id, { weightKg: editor.weightKg, reps: editor.reps })
     }
     setEditor(null)
   }
-
-  const isToday = date === todayYmd
 
   return (
     <div>
@@ -153,7 +156,8 @@ export function LogPage() {
           const last = sets[sets.length - 1]
           const prev = previousSession(exerciseId)
           const priorBest = bestE1rm((history.get(exerciseId) ?? []).filter((s) => s.performedOn < date))
-          const isRecord = priorBest > 0 && bestE1rm(sets) > priorBest
+          const dayBest = bestE1rm(sets)
+          const isRecord = priorBest > 0 && dayBest > priorBest
           return (
             <Card key={exerciseId}>
               <Link
@@ -179,12 +183,23 @@ export function LogPage() {
                       })}
                     </p>
                   )}
+                  {dayBest > 0 && (
+                    <p className="tabular pt-0.5 text-xs">
+                      <span className="font-bold">{t('common.e1rmValue', { value: formatKg(dayBest, 1) })}</span>
+                      {priorBest > 0 && (
+                        <span className="text-muted">
+                          {t('common.infoSep')}
+                          {t('log.bestValue', { value: formatKg(Math.max(priorBest, dayBest), 1) })}
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <span aria-hidden="true" className="shrink-0 text-xl text-muted">
                   ›
                 </span>
               </Link>
-              <div className="flex flex-wrap gap-2 py-3">
+              <div className="flex flex-wrap items-center gap-2 py-3">
                 {sets.map((s, i) => (
                   <button
                     key={s.id}
@@ -197,14 +212,13 @@ export function LogPage() {
                     {label(s)}
                   </button>
                 ))}
+                {isToday && <TimerButton exerciseId={exerciseId} name={nameOf(exerciseId, t('common.exercise'))} />}
               </div>
               <div className="flex gap-2">
                 <Button
                   variant="primary"
                   className="tabular flex-1"
-                  onClick={() =>
-                    addSet(db, { exerciseId, performedOn: date, weightKg: last.weightKg, reps: last.reps })
-                  }
+                  onClick={() => record(exerciseId, last.weightKg, last.reps)}
                 >
                   ＋ {label(last)}
                 </Button>
@@ -260,6 +274,7 @@ export function LogPage() {
           onClose={() => setEditor(null)}
         >
           <div className="flex flex-col gap-5 pb-2 pt-2">
+            {editor.kind === 'add' && isToday && <SheetTimer exerciseId={editor.exerciseId} />}
             <Stepper
               label={t('log.weight')}
               unit="kg"
