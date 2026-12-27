@@ -41,6 +41,8 @@ export function LogPage() {
   const exercises = useExercises()
   const [picking, setPicking] = useState(false)
   const [editor, setEditor] = useState<Editor | null>(null)
+  /** 複製の確認中の、複製元の日。押し間違えるとセットを 1 つずつ消すことになるので、確認してから複製する */
+  const [copyFrom, setCopyFrom] = useState<Ymd | null>(null)
 
   const exerciseById = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
   /** 画面に出す種目名。見つからなければ fallback */
@@ -238,7 +240,7 @@ export function LogPage() {
           <Card className="text-center">
             <p className="py-2 text-muted">{t('log.noRecords')}</p>
             {copySources.map((source) => (
-              <Button key={source} className="mt-2 w-full" onClick={() => copyDay(db, source, date)}>
+              <Button key={source} className="mt-2 w-full" onClick={() => setCopyFrom(source)}>
                 {t('log.copyMenu', { day: formatDay(source, lang) })}
               </Button>
             ))}
@@ -266,6 +268,28 @@ export function LogPage() {
             setEditor({ kind: 'add', exerciseId, weightKg: s.weightKg, reps: s.reps })
           }}
         />
+      )}
+
+      {copyFrom && (
+        <Sheet title={t('log.copyConfirmTitle')} onClose={() => setCopyFrom(null)}>
+          <div className="flex flex-col gap-3 pb-2 pt-2">
+            <p className="pb-2">{t('log.copyConfirmBody', { day: formatDay(copyFrom, lang) })}</p>
+            <Button
+              variant="primary"
+              className="w-full"
+              onClick={async () => {
+                // 続けて押しても二重に複製しないように、先に閉じる
+                setCopyFrom(null)
+                await copyDay(db, copyFrom, date)
+              }}
+            >
+              {t('log.copyConfirm')}
+            </Button>
+            <Button className="w-full" onClick={() => setCopyFrom(null)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </Sheet>
       )}
 
       {editor && (

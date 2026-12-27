@@ -6,6 +6,7 @@ export const en: Catalog = {
   // --- 共通 ---
   'common.loading': 'Loading…',
   'common.close': 'Close',
+  'common.cancel': 'Cancel',
   'common.save': 'Save',
   'common.saveShort': 'Save',
   'common.add': 'Add',
@@ -83,6 +84,9 @@ export const en: Catalog = {
   'log.addChanged': 'Add with changes',
   'log.noRecords': 'Nothing logged on this day yet.',
   'log.copyMenu': 'Copy workout from {day}',
+  'log.copyConfirmTitle': 'Copy this workout?',
+  'log.copyConfirmBody': 'The workout from {day} will be added to this day.',
+  'log.copyConfirm': 'Copy',
   'log.addExercise': '+ Add exercise',
   'log.weight': 'Weight',
   'log.reps': 'Reps',
