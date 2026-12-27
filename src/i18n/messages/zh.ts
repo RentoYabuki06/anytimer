@@ -6,6 +6,7 @@ export const zh: Catalog = {
   // --- 共通 ---
   'common.loading': '加载中…',
   'common.close': '关闭',
+  'common.cancel': '取消',
   'common.save': '保存',
   'common.saveShort': '保存',
   'common.add': '添加',
@@ -83,6 +84,9 @@ export const zh: Catalog = {
   'log.addChanged': '修改后添加',
   'log.noRecords': '这天还没有记录。',
   'log.copyMenu': '复制 {day} 的训练',
+  'log.copyConfirmTitle': '确定要复制吗？',
+  'log.copyConfirmBody': '将把 {day} 的训练添加到当天的记录中。',
+  'log.copyConfirm': '复制',
   'log.addExercise': '＋ 添加动作',
   'log.weight': '重量',
   'log.reps': '次数',

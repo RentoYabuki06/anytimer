@@ -9,6 +9,7 @@ export const ja = {
   // --- 共通 ---
   'common.loading': '読み込み中…',
   'common.close': '閉じる',
+  'common.cancel': 'キャンセル',
   'common.save': '保存する',
   'common.saveShort': '保存',
   'common.add': '追加',
@@ -89,6 +90,9 @@ export const ja = {
   'log.addChanged': '変えて追加',
   'log.noRecords': 'この日の記録はまだありません。',
   'log.copyMenu': '{day}のメニューを複製',
+  'log.copyConfirmTitle': '本当に複製しますか？',
+  'log.copyConfirmBody': '{day}のメニューを、この日の記録に追加します。',
+  'log.copyConfirm': '複製する',
   'log.addExercise': '＋ 種目を追加',
   'log.weight': '重量',
   'log.reps': '回数',
